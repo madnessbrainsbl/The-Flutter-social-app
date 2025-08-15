@@ -102,9 +102,9 @@ class _OnboardingsScreenState extends State<OnboardingsScreen> {
       setState(() {
         isLoading = true;
       });
-      context
-          .read<AuthBloc>()
-          .add(ActiSaveOnbordingEvent(listOnboarding: selectedCategories));
+      context.read<AuthBloc>().add(
+        ActiSaveOnbordingEvent(listOnboarding: selectedCategories),
+      );
     } else if (_currentPage == _pages.length - 1) {
       // На последнем слайде — переход на MainScreen
       setState(() {

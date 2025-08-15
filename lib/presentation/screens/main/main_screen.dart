@@ -16,6 +16,7 @@ import 'package:acti_mobile/presentation/screens/profile/update_profile/update_p
 import 'package:acti_mobile/presentation/widgets/activity_bar_widget.dart';
 import 'package:acti_mobile/presentation/widgets/my_events_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:acti_mobile/presentation/widgets/resend_email_button.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:acti_mobile/domain/bloc/profile/profile_bloc.dart';
@@ -27,9 +28,12 @@ import 'package:toastification/toastification.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'package:acti_mobile/configs/storage.dart';
 
 import 'package:acti_mobile/data/models/all_events_model.dart' as all_events;
 import 'package:acti_mobile/domain/services/map_optimization_service.dart';
+
+
 
 class MainScreen extends StatefulWidget {
   final int initialIndex;
@@ -47,13 +51,17 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   final bool _showSettings = false;
-  bool _isVerified = false;
+  // bool _isVerified = false;
   bool _isProfileCompleted = false;
+  bool profileLoaded = false;
   all_events.AllEventsModel? _eventsModel;
   geolocator.Position? _currentPosition;
   String? _profileIconUrl;
-  late ProfileModel profileModel;
+  // late ProfileModel profileModel;
+  ProfileModel? _profileModel;
   bool _didShowUpdateProfile = false;
+  bool _isDismissedBannerVisible = true;
+
 
   Future<void> _checkLocationPermission() async {
     developer.log('Проверка разрешений геолокации', name: 'MAIN_SCREEN');
@@ -285,18 +293,34 @@ class _MainScreenState extends State<MainScreen> {
       }
     }
   }
+  
+  Future<void> _loadDismissedBannerState() async {
+    final prefs = await SharedPreferences.getInstance();
+    final dismissed = prefs.getBool('email_banner_dismissed') ?? false;
+    setState(() {
+      _isDismissedBannerVisible = !dismissed;
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     _profileIconUrl = null;
     _loadProfileIcon();
+    _loadDismissedBannerState();
     // SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     // Устанавливаем начальный индекс
+    // WidgetsBinding.instance.addPostFrameCallback((_) {
+    //   Provider.of<MainScreenProvider>(context, listen: false)
+    //       .setIndex(widget.initialIndex);
+    //   // Проверяем разрешения геолокации
+    //   _checkLocationPermission();
+    // });
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<MainScreenProvider>(context, listen: false)
           .setIndex(widget.initialIndex);
-      // Проверяем разрешения геолокации
+      context.read<ProfileBloc>().add(ProfileGetEvent()); // ← ВАЖНО!
       _checkLocationPermission();
     });
   }
@@ -329,12 +353,21 @@ class _MainScreenState extends State<MainScreen> {
       }
     });
     return BlocListener<ProfileBloc, ProfileState>(
-      listener: (context, state) {
+      listener: (context, state) async {
         if (state is ProfileGotState) {
+          final emailVerified = state.profileModel.isEmailVerified;
+
+          if (emailVerified) {
+            final storage = SecureStorageService();
+            await storage.setUserVerified(true);
+          }
+
           if (mounted) {
             setState(() {
-              _isVerified = state.profileModel.isEmailVerified;
+              // _isVerified = state.profileModel.isEmailVerified;
+              _profileModel = state.profileModel; // ← сохраняем
               _isProfileCompleted = state.profileModel.isProfileCompleted;
+              profileLoaded = true;
             });
           }
         } else if (state is ProfileBlockedAdminState) {
@@ -388,26 +421,93 @@ class _MainScreenState extends State<MainScreen> {
                     index: provider.currentIndex,
                     children: screens,
                   ),
-                  if (provider.currentIndex == 4)
-                    Positioned(
-                      left: 30,
-                      right: 30,
-                      bottom: 120,
-                      child: ActivityBarWidget(
-                        isVerified: _isVerified,
-                        isProfileCompleted: _isProfileCompleted,
-                      ),
-                    ),
-                  if (provider.currentIndex == 1)
-                    Positioned(
-                      left: 30,
-                      right: 30,
-                      bottom: 120,
-                      child: ActivityBarWidget(
-                        isVerified: _isVerified,
-                        isProfileCompleted: _isProfileCompleted,
-                      ),
-                    ),
+                  // Баннер неподтвержденной почты
+// BlocBuilder<ProfileBloc, ProfileState>(
+//   builder: (context, state) {
+//     // if (state is ProfileGotState && !state.profileModel.isEmailVerified) {
+//     // if (profileLoaded && state is ProfileGotState && !state.profileModel.isEmailVerified) {
+//     // if (_profileModel != null &&
+//     // !_profileModel!.isEmailVerified &&
+//     // _isDismissedBannerVisible)
+//     if (_profileModel != null &&
+//       (_profileModel!.email?.isNotEmpty ?? false) && // ← email задан
+//       !_profileModel!.isEmailVerified &&
+//       _isDismissedBannerVisible) {
+//       return Positioned(
+//         left: 20,
+//         right: 20,
+//         top: MediaQuery.of(context).padding.top + 10,
+//         child: Dismissible(
+//           key: const Key('email_verification_banner'),
+//           direction: DismissDirection.horizontal,
+//           onDismissed: (_) async {
+//             final prefs = await SharedPreferences.getInstance();
+//             await prefs.setBool('email_banner_dismissed', true);
+//             setState(() {
+//               _isDismissedBannerVisible = false;
+//             });
+//           },
+//           child: Material(
+//             elevation: 3,
+//             borderRadius: BorderRadius.circular(12),
+//             color: Colors.white,
+//             child: Padding(
+//               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+//               child: Row(
+//                 crossAxisAlignment: CrossAxisAlignment.center,
+//                 children: [
+//                   const Icon(Icons.mail_outline, color: Colors.red),
+//                   const SizedBox(width: 8),
+//                   Expanded(
+//                     child: Text(
+//                       'Подтвердите почту, чтобы получать уведомления и участвовать в событиях',
+//                       style: const TextStyle(
+//                         fontSize: 13,
+//                         fontFamily: 'Inter',
+//                         color: Colors.black,
+//                       ),
+//                     ),
+//                   ),
+//                   const SizedBox(width: 8),
+//                   ConstrainedBox(
+//                     constraints: BoxConstraints(
+//                       minWidth: 0,
+//                       maxWidth: 120,
+//                     ),
+//                     child: ResendEmailButton(
+//                       textStyle: TextStyle(
+//                         fontSize: 12,
+//                         fontWeight: FontWeight.w500,
+//                         color: mainBlueColor,
+//                       ),
+//                       padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+//                       iconSize: 14,
+//                     ),
+//                   ),
+//                 ],
+//               ),
+//             ),
+//           ),
+//         ),
+//       );
+//     }
+
+//     return const SizedBox.shrink();
+//   },
+// ),
+
+                  if ((provider.currentIndex == 4 || provider.currentIndex == 1) && _profileModel != null)
+  Positioned(
+    left: 30,
+    right: 30,
+    bottom: 120,
+    child: ActivityBarWidget(
+      isVerified: _profileModel!.isEmailVerified,
+      isProfileCompleted: _profileModel!.isProfileCompleted,
+    ),
+  ),
+
+
                   if (provider.currentIndex == 3)
                     Positioned(
                       left: 30,

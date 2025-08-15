@@ -7,6 +7,9 @@ class FaqScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    double scaleFont(BuildContext context, double size) {
+      return size * MediaQuery.textScaleFactorOf(context);
+    }
     return ChangeNotifierProvider(
       create: (_) => FaqProvider()..loadFaqs(),
       child: Scaffold(
@@ -88,10 +91,10 @@ class FaqScreen extends StatelessWidget {
                           SizedBox(height: 4),
                           Text(
                             faqs[idx].answer,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontWeight: FontWeight.w400,
-                                fontSize: 12,
-                                height: 1),
+                                fontSize: scaleFont(context, 14),
+                                height: 1.4),
                           ),
                         ]
                       ],

@@ -53,7 +53,7 @@ class EventsCreateScreen extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             40,
-            40,
+            60,
             40,
             70,
           ),

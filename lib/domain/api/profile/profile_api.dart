@@ -12,13 +12,27 @@ import 'package:acti_mobile/configs/storage.dart';
 import 'package:acti_mobile/data/models/profile_model.dart';
 import 'package:http/http.dart' as http;
 import 'package:dartz/dartz.dart';
+import 'package:get_it/get_it.dart';
+import 'package:flutter/foundation.dart';
+
+    /// Модель, в которую будем парсить только chat_id
+class PrivateChatInfo {
+  final String chatId;
+  PrivateChatInfo({ required this.chatId });
+}
 
 class ProfileApi {
   Dio dio = Dio();
-  final storage = SecureStorageService();
+  // final storage = SecureStorageService();
+  final SecureStorageService storage;
+
+  ProfileApi({Dio? dio})
+      : dio = dio ?? Dio(),
+        storage = GetIt.I<SecureStorageService>();   
 
   Future<ProfileModel?> getProfile() async {
     final accessToken = await storage.getAccessToken();
+    debugPrint('📡 PROFILE REQUEST with access=${accessToken?.substring(0, 10)}...');
     if (accessToken != null) {
       final response = await http.get(
         Uri.parse('$API/api/v1/users/profile'),
@@ -27,14 +41,60 @@ class ProfileApi {
           'Authorization': 'Bearer $accessToken'
         },
       );
+      debugPrint('🌐 PROFILE STATUS=${response.statusCode}');
+      debugPrint('🌐 PROFILE RAW=${response.body}');
+
       if (response.statusCode == 200) {
-        return ProfileModel.fromJson(jsonDecode(response.body));
-      } else {
-        return null;
+        try {
+          final model = ProfileModel.fromJson(jsonDecode(response.body));
+          debugPrint('🌐 PROFILE PARSED OK');
+          return model;
+        } catch (e, st) {
+          debugPrint('🔥 PARSE ERROR: $e\n$st');
+          rethrow;
+        }
       }
     }
     return null;
   }
+
+  Future<PrivateChatInfo> createOrGetPrivateChat(String userId) async {
+    final accessToken = await storage.getAccessToken();
+    final response = await dio.post(
+      '$API/api/v1/chats/private',
+      data: {'user_id': userId},
+      options: Options(
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+      ),
+    );
+    return PrivateChatInfo(chatId: response.data['id'] as String);
+  }
+
+  // Future<PublicUserModel> createOrGetPrivateChat(String userId) async {
+  //   final accessToken = await storage.getAccessToken();
+  //   final response = await dio.post(
+  //     '$API/api/v1/chats/private',
+  //     data: {'user_id': userId},
+  //     options: Options(
+  //       headers: {
+  //         'Authorization': 'Bearer $accessToken',
+  //         'Content-Type': 'application/json',
+  //       },
+  //     ),
+  //   );
+  //   debugPrint('❯❯❯ [ProfileApi] createOrGetPrivateChat response.data = ${response.data}');
+  //   // получаем только chat_id
+  //   final chat = ChatInfo.fromJson(response.data);
+  //   return chat;
+  // }
+
+  // Future<PublicUserModel> createOrGetPrivateChat(String userId) async {
+  //   final response = await dio.post('/chats/private', data: {'user_id': userId});
+  //   return PublicUserModel.fromJson(response.data);
+  // }
 
   Future<Either<String, bool>> postResendEmail() async {
     final accessToken = await storage.getAccessToken();
@@ -234,27 +294,80 @@ class ProfileApi {
     return null;
   }
 
-  Future<List<SimiliarUsersModel>?> getSimiliarUsers() async {
+  Future<List<SimiliarUsersModel>?> getSimiliarUsers({
+    List<String>? categoryIds,
+    required double latitude,
+    required double longitude,
+    String? city, // необязательный
+  }) async {
     final accessToken = await storage.getAccessToken();
     if (accessToken != null) {
+      final Map<String, String> queryParams = {
+        'lat': latitude.toString(),
+        'lon': longitude.toString(),
+      };
+      if (categoryIds != null && categoryIds.isNotEmpty) {
+        queryParams['categories'] = categoryIds.join(',');
+      }
+      if (city != null && city.isNotEmpty) {
+        queryParams['city'] = city;
+      }
+
+      final uri = Uri.parse('$API/api/v1/users/similar')
+          .replace(queryParameters: queryParams);
+
+      debugPrint('📡 getSimiliarUsers → $uri');
+
       final response = await http.get(
-        Uri.parse('$API/api/v1/users/similar'),
+        uri,
         headers: {
           "Content-Type": "application/json",
           'Authorization': 'Bearer $accessToken'
         },
       );
+
       if (response.statusCode == 200) {
         final List<dynamic> jsonList = jsonDecode(response.body);
         return jsonList
             .map((json) => SimiliarUsersModel.fromJson(json))
             .toList();
       } else {
-        throw Exception('Error: ${response.body}');
+        throw Exception('Ошибка: ${response.body}');
       }
     }
     return null;
   }
+
+
+  // Future<List<SimiliarUsersModel>?> getSimiliarUsers(
+  //     {List<String>? categoryIds,
+  //     required String city,
+  //     }) async {
+  //   final accessToken = await storage.getAccessToken();
+  //   if (accessToken != null) {
+  //     final uri = Uri.parse('$API/api/v1/users/similar')
+  //         .replace(queryParameters: categoryIds == null
+  //             ? null
+  //             : {'categories': categoryIds.join(',')});
+  //     print('📡 Отправляю категории: ${categoryIds?.join(',')}');
+  //     final response = await http.get(
+  //       uri,
+  //       headers: {
+  //         "Content-Type": "application/json",
+  //         'Authorization': 'Bearer $accessToken'
+  //       },
+  //     );
+  //     if (response.statusCode == 200) {
+  //       final List<dynamic> jsonList = jsonDecode(response.body);
+  //       return jsonList
+  //           .map((json) => SimiliarUsersModel.fromJson(json))
+  //           .toList();
+  //     } else {
+  //       throw Exception('Error: ${response.body}');
+  //     }
+  //   }
+  //   return null;
+  // }
 
   Future<Either<String, ProfileModel>> updateProfile(
       ProfileModel profileModel) async {

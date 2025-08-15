@@ -30,6 +30,13 @@ import 'dart:developer' as developer;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:acti_mobile/presentation/screens/maps/map/bloc/map_bloc.dart';
 import 'package:acti_mobile/domain/services/token_refresh_service.dart';
+import 'package:acti_mobile/domain/repositories/categories_repository.dart';
+import 'package:get_it/get_it.dart';
+import 'package:acti_mobile/configs/storage.dart';
+import 'package:acti_mobile/domain/firebase/firebase.dart';
+import 'package:acti_mobile/configs/globals.dart';
+import 'package:acti_mobile/domain/api/profile/profile_api.dart';
+
 
 final baseUrl = API;
 
@@ -39,11 +46,18 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
-  print('Handling a background message: ${message.messageId}');
+  print('📦 Handling a background message: ${message.messageId}');
+
+  // ВАЖНО: вызов обработчика с логикой доступа
+  await FirebaseApi().handleMessageExternally(message);
 }
+
+
+final getIt = GetIt.instance;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
   await initializeDateFormatting('ru');
   MapboxOptions.setAccessToken(
       'pk.eyJ1IjoiYWN0aSIsImEiOiJjbWE5d2NnZm0xa2w3MmxzZ3J4NmF6YnlzIn0.ZugUX9QGcByj0HzVtbJVgg');
@@ -81,7 +95,22 @@ void main() async {
   final deeplinkService = DeeplinkService();
   await deeplinkService.initDeeplink();
 
-  runApp(MyApp(navigatorKey: navigatorKey));
+
+  getIt.registerSingleton<SecureStorageService>(SecureStorageService());
+  
+
+  // ОБЯЗАТЕЛЬНО: ловим пуш при холодном старте
+  final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+  if (initialMessage != null) {
+    print('⚡️ PUSH from terminated state: ${initialMessage.data}');
+    await FirebaseApi().handleMessageExternally(initialMessage); // новый метод, см. ниже
+  }
+
+  // runApp(MyApp(navigatorKey: navigatorKey));
+  runApp(AppLifecycleWatcher(
+    child: MyApp(navigatorKey: navigatorKey),
+  ));
+
 }
 
 class MyApp extends StatelessWidget {
@@ -93,6 +122,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final dio = Dio();
     final authRepository = AuthRepository(AuthService(dio, baseUrl));
+    
 
     return MultiBlocProvider(
       providers: [
@@ -100,7 +130,7 @@ class MyApp extends StatelessWidget {
           create: (context) => AuthBloc(authRepository: authRepository),
         ),
         BlocProvider<ProfileBloc>(
-          create: (context) => ProfileBloc(),
+          create: (context) => ProfileBloc(profileApi: ProfileApi()),
         ),
         BlocProvider<ChatBloc>(
           create: (context) => ChatBloc(),
@@ -154,5 +184,40 @@ class MyApp extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+bool isAppInForeground = true; // ← глобальный флаг
+
+class AppLifecycleWatcher extends StatefulWidget {
+  final Widget child;
+  const AppLifecycleWatcher({Key? key, required this.child}) : super(key: key);
+
+  @override
+  State<AppLifecycleWatcher> createState() => _AppLifecycleWatcherState();
+}
+
+class _AppLifecycleWatcherState extends State<AppLifecycleWatcher> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    isAppInForeground = state == AppLifecycleState.resumed;
+    print('📱 App in foreground: $isAppInForeground');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return widget.child;
   }
 }

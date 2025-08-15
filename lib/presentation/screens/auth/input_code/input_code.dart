@@ -13,7 +13,9 @@ import 'package:url_launcher/url_launcher.dart';
 class InputCodeScreen extends StatefulWidget {
   final String phone;
   final String? authReqId;
-  const InputCodeScreen({super.key, required this.phone, this.authReqId});
+  final String status;
+
+  const InputCodeScreen({super.key, required this.phone, this.authReqId, required this.status,});
 
   @override
   State<InputCodeScreen> createState() => _InputCodeScreenState();
@@ -22,6 +24,14 @@ class InputCodeScreen extends StatefulWidget {
 class _InputCodeScreenState extends State<InputCodeScreen> {
   late TextEditingController codeController;
   bool isLoading = false;
+
+  late final bool isSms;
+  @override
+  void initState() {
+    codeController = TextEditingController();
+    isSms = widget.status == 'sms_sent';
+    super.initState();
+  }
 
   Future<void> _launchEmail() async {
     final Uri emailLaunchUri = Uri(
@@ -38,15 +48,17 @@ class _InputCodeScreenState extends State<InputCodeScreen> {
   }
 
   @override
-  void initState() {
-    setState(() {
-      codeController = TextEditingController();
-    });
-    super.initState();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final String title = isSms
+        ? 'Введите код из SMS-сообщения от MTS ID'
+        : 'Введите код из SMS-сообщения от MTS ID';
+
+    final String subtitle = isSms
+        ? 'На ваш указанный номер телефона отправлено СМС-сообщение с кодом подтверждения'
+        : 'На ваш указанный номер телефона отправлено СМС-сообщение с кодом подтверждения';
+
+
+    
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
         if (state is ActiVerifiedState) {
@@ -103,21 +115,21 @@ class _InputCodeScreenState extends State<InputCodeScreen> {
                             height: 30,
                           ),
                           Text(
-                            'На ваш номер телефона поступит звонок',
+                            title,
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                             style: TextStyle(
                                 fontFamily: 'Gilroy',
                                 color: authBlueColor,
-                                fontSize: 18),
+                                fontSize: 14),
                           ),
                           SizedBox(
                             height: 10,
                           ),
                           Text(
-                            'Введите последние 4 цифры номера\n(можете не принимать звонок)',
+                            subtitle,
                             textAlign: TextAlign.center,
                             style:
-                                TextStyle(fontFamily: 'Gilroy', fontSize: 13),
+                                TextStyle(fontFamily: 'Gilroy', fontSize: 12),
                           ),
                           SizedBox(
                             height: 15,

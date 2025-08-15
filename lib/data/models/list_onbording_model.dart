@@ -25,20 +25,20 @@ class ListOnbordingModel {
 }
 
 class EventOnboarding {
-    String id;
-    String name;
-    String iconPath;
+    final String id;
+    final String name;
+    final String? iconPath;
 
     EventOnboarding({
         required this.id,
         required this.name,
-        required this.iconPath,
+        this.iconPath,
     });
 
     factory EventOnboarding.fromJson(Map<String, dynamic> json) => EventOnboarding(
         id: json["id"],
-        name: json["name"],
-        iconPath: json["icon_path"],
+        name: json["name"] ?? '',
+        iconPath: json["icon_path"] as String?,
     );
 
     Map<String, dynamic> toJson() => {

@@ -15,12 +15,16 @@ class EventRequestScreen extends StatefulWidget {
   final List<Participant> participants;
   final String eventId;
   final bool completedStatus;
+  final int initialTabIndex;
 
   const EventRequestScreen(
       {super.key,
       required this.participants,
       required this.eventId,
-      required this.completedStatus});
+      required this.completedStatus,
+      this.initialTabIndex = 0,
+      });
+      
 
   @override
   State<EventRequestScreen> createState() => _EventRequestScreenState();
@@ -33,12 +37,32 @@ class _EventRequestScreenState extends State<EventRequestScreen> {
   bool isError = false;
   String selectedTab = 'mine';
   bool isRequests = true;
+  // @override
+  // Future<void> initState() async {
+  //   setState(() {
+  //     participants = widget.participants;
+  //   });
+  //   super.initState();
+  // }
   @override
   void initState() {
-    setState(() {
-      participants = widget.participants;
-    });
     super.initState();
+
+    participants = widget.participants;
+
+    // 👉 логика: если initialTabIndex == 1, то открываем "Рекомендации"
+    if (widget.initialTabIndex == 1) {
+      selectedTab = 'notMine';
+      isRequests = false;
+      isLoading = true;
+
+      context.read<ProfileBloc>().add(
+        ProfileRecommendUsersEvent(eventId: widget.eventId),
+      );
+    } else {
+      selectedTab = 'mine';
+      isRequests = true;
+    }
   }
 
   @override
@@ -207,14 +231,18 @@ class _EventRequestScreenState extends State<EventRequestScreen> {
                                             },
                                             child: CircleAvatar(
                                               radius: 32,
-                                              backgroundImage: participant
-                                                          .user.photoUrl !=
-                                                      null
-                                                  ? NetworkImage(participant
-                                                      .user.photoUrl!)
-                                                  : AssetImage(
-                                                      'assets/images/image_profile.png'),
-                                            ),
+                                              backgroundImage: participant.user.photoUrl != null
+                                                  ? NetworkImage(participant.user.photoUrl!) as ImageProvider
+                                                  : const AssetImage('assets/images/image_profile.png'),
+
+                                              // backgroundImage: participant
+                                              //             .user.photoUrl !=
+                                              //         null
+                                              //     ? NetworkImage(participant
+                                              //         .user.photoUrl!)
+                                              //     : AssetImage(
+                                              //         'assets/images/image_profile.png'),
+                                            ) ,
                                           ),
                                           horizontalTitleGap: 12,
                                           title: Text(
@@ -264,6 +292,14 @@ class _EventRequestScreenState extends State<EventRequestScreen> {
                                                   .users[index];
                                           {
                                             return ListTile(
+                                                onTap: () {
+                                                  Navigator.push(
+                                                    context,
+                                                    MaterialPageRoute(
+                                                      builder: (context) => PublicUserScreen(userId: recUser.id),
+                                                    ),
+                                                  );
+                                                },
                                                 trailing: InkWell(
                                                   onTap: () {
                                                     setState(() {

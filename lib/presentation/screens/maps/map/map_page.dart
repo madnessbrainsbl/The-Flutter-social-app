@@ -279,6 +279,7 @@ class _MapPageState extends State<MapPage> {
     }
   }
 
+  
   Future<void> _updateLocationIfNeeded() async {
     if (mounted && mapboxMap != null && currentUserPosition == null) {
       await _getUserLocation();
@@ -398,70 +399,91 @@ class _MapPageState extends State<MapPage> {
     }
   }
 
+
+  Future<void> _waitForGeoJsonSourceReady() async {
+    const int maxTries = 10;
+    int tries = 0;
+
+    while (tries < maxTries) {
+      final source = await mapboxMap!.style.getSource(EVENTS_SOURCE_ID);
+      if (source != null) {
+        print('[DEBUG_GEOJSON] ✅ Source ready after $tries checks.');
+        return;
+      }
+      await Future.delayed(Duration(milliseconds: 100));
+      tries++;
+    }
+    print('[ERROR_GEOJSON] ❌ Source not ready after $maxTries tries.');
+  }
+
+  Future<void> _waitForLayerReady(String layerId) async {
+    const int maxTries = 10;
+    int tries = 0;
+
+    while (tries < maxTries) {
+      try {
+        final layer = await mapboxMap!.style.getLayer(layerId);
+        if (layer != null) {
+          print('[DEBUG_GEOJSON] ✅ Layer "$layerId" ready after $tries checks.');
+          return;
+        }
+      } catch (_) {}
+      await Future.delayed(Duration(milliseconds: 100));
+      tries++;
+    }
+    print('[ERROR_GEOJSON] ❌ Layer "$layerId" not ready after $maxTries tries.');
+  }
+
   Future<void> _onStyleLoaded(StyleLoadedEventData styleLoadedEventData) async {
     if (!mounted) return;
 
-    // Сброс флага перед добавлением нового источника (важно при смене стиля)
+    // 1. Сброс флага (если ты действительно меняешь стиль — допустимо)
     _isGeoJsonSourceInitialized = false;
 
-    // Add user location icon (puck)
+    // 2. Add user icon and center camera
     if (currentUserPosition != null && mapboxMap != null) {
       await addUserIconToStyle(mapboxMap!);
-      // Добавлено: перемещаем камеру к позиции пользователя
       await _updateCameraToUserLocation(
         currentUserPosition!.lat.toDouble(),
         currentUserPosition!.lng.toDouble(),
       );
     }
 
+    // 3. Добавляем clustered GeoJsonSource и слои
     if (!_isGeoJsonSourceInitialized) {
-      print(
-          '[DEBUG_GEOJSON] Style loaded. Initializing clustered source and layers.');
+      print('[DEBUG_GEOJSON] Style loaded. Initializing clustered source and layers.');
 
-      // 1. Add GeoJSON source with clustering enabled.
       await mapboxMap!.style.addSource(
         GeoJsonSource(
           id: EVENTS_SOURCE_ID,
           cluster: true,
-          clusterMaxZoom: 12, // Cluster points up to zoom level 12.
-          clusterRadius: 50, // Group points within a 50-pixel radius.
+          clusterMaxZoom: 12,
+          clusterRadius: 50,
         ),
       );
 
-      // 2. Проверяем наличие слоев перед добавлением
-      bool hasClustersCircle = false;
-      bool hasClustersCount = false;
-      try {
-        hasClustersCircle =
-            (await mapboxMap!.style.getLayer('clusters-circle')) != null;
-      } catch (e) {
-        hasClustersCircle = false;
-      }
-      try {
-        hasClustersCount =
-            (await mapboxMap!.style.getLayer('clusters-count')) != null;
-      } catch (e) {
-        hasClustersCount = false;
-      }
+      await _waitForGeoJsonSourceReady();
 
-      if (!hasClustersCircle) {
+      // Circle layer
+      try {
         await mapboxMap!.style.addLayer(
           CircleLayer(
             id: 'clusters-circle',
             sourceId: EVENTS_SOURCE_ID,
             filter: ['has', 'point_count'],
             circleColor: Colors.blue.value,
-            circleRadius: 20.0, // Using a fixed value due to SDK limitations
+            circleRadius: 20.0,
             circleStrokeWidth: 1,
             circleStrokeColor: Colors.white.value,
           ),
         );
-      } else {
-        print(
-            '[DEBUG_GEOJSON] Layer clusters-circle уже существует, не добавляем повторно.');
+        await _waitForLayerReady('clusters-circle');
+      } catch (e) {
+        print('[ERROR_GEOJSON] ❌ Ошибка при добавлении clusters-circle: $e');
       }
 
-      if (!hasClustersCount) {
+      // Symbol layer
+      try {
         await mapboxMap!.style.addLayer(
           SymbolLayer(
             id: 'clusters-count',
@@ -474,29 +496,72 @@ class _MapPageState extends State<MapPage> {
             textAllowOverlap: true,
           ),
         );
-      } else {
-        print(
-            '[DEBUG_GEOJSON] Layer clusters-count уже существует, не добавляем повторно.');
+        await _waitForLayerReady('clusters-count');
+      } catch (e) {
+        print('[ERROR_GEOJSON] ❌ Ошибка при добавлении clusters-count: $e');
       }
 
       _isGeoJsonSourceInitialized = true;
-      print('[DEBUG_GEOJSON] Clustered source and cluster layers created.');
+      print('[DEBUG_GEOJSON] ✅ Кластерные слои добавлены.');
+    
+    
 
-      // ВАЖНО: если есть отложенное состояние, обновляем источник
-      if (_pendingMapState != null) {
-        print(
-            '[DEBUG_GEOJSON] Updating source from pending state после инициализации.');
-        _updateMapSource(_pendingMapState!);
-        _pendingMapState = null;
+
+      // Проверяем и добавляем слои, если их нет
+      try {
+        final existingCircle = await mapboxMap!.style.getLayer('clusters-circle');
+        if (existingCircle == null) {
+          await mapboxMap!.style.addLayer(
+            CircleLayer(
+              id: 'clusters-circle',
+              sourceId: EVENTS_SOURCE_ID,
+              filter: ['has', 'point_count'],
+              circleColor: Colors.blue.value,
+              circleRadius: 20.0,
+              circleStrokeWidth: 1,
+              circleStrokeColor: Colors.white.value,
+            ),
+          );
+        }
+
+        final existingCount = await mapboxMap!.style.getLayer('clusters-count');
+        if (existingCount == null) {
+          await mapboxMap!.style.addLayer(
+            SymbolLayer(
+              id: 'clusters-count',
+              sourceId: EVENTS_SOURCE_ID,
+              filter: ['has', 'point_count'],
+              textField: '{point_count_abbreviated}',
+              textSize: 14,
+              textColor: Colors.white.value,
+              textIgnorePlacement: true,
+              textAllowOverlap: true,
+            ),
+          );
+        }
+
+        _isGeoJsonSourceInitialized = true;
+        print('[DEBUG_GEOJSON] ✅ Clustered source and cluster layers created.');
+      } catch (e) {
+        print('[ERROR_GEOJSON] ❌ Ошибка при добавлении слоёв: $e');
       }
     }
 
-    // Trigger initial event load
+    // 4. Обновление карты из pendingState
+    if (_pendingMapState != null) {
+      print('[DEBUG_GEOJSON] ⏳ Обновление карты из отложенного состояния');
+      await _waitForGeoJsonSourceReady();
+      _updateMapSource(_pendingMapState!);
+      _pendingMapState = null;
+    }
+
+    // 5. Загрузка событий, если есть
     if (searchedEventsModel != null) {
       context.read<MapBloc>().add(LoadEvents(searchedEventsModel!.events));
       _pendingMapState = null;
     }
   }
+
 
   void _onMapTap(MapContentGestureContext gestureContext) async {
     if (mapboxMap == null || _isProcessingTap) return;
@@ -743,29 +808,70 @@ class _MapPageState extends State<MapPage> {
     print(
         '[DEBUG_GEOJSON_UPDATE] Attempting to find source: $EVENTS_SOURCE_ID');
     try {
-      final source = await mapboxMap!.style.getSource(EVENTS_SOURCE_ID);
-      if (source == null) {
-        print('[DEBUG_GEOJSON_UPDATE] Source not found, ставим в очередь.');
+      if (!_isGeoJsonSourceInitialized) {
+        print('[DEBUG_GEOJSON_UPDATE] Source not initialized, queueing.');
         _pendingMapState = mapState;
         return;
       }
-      if (source is GeoJsonSource) {
-        print(
-            '[DEBUG_GEOJSON_UPDATE] Source found. Updating source with ${features.length} features.');
-        await source.updateGeoJSON(jsonEncode(featureCollection));
+
+      try {
+        final source = await mapboxMap!.style.getSource(EVENTS_SOURCE_ID);
+        if (source == null) {
+          print('[DEBUG_GEOJSON_UPDATE] Source $EVENTS_SOURCE_ID not yet in style. Queuing update.');
+          _pendingMapState = mapState;
+          return;
+        }
+
+        await mapboxMap!.style.setStyleSourceProperty(
+          EVENTS_SOURCE_ID,
+          "data",
+          jsonEncode(featureCollection),
+        );
+
         print('[DEBUG_GEOJSON_UPDATE] Source update successful.');
-      } else {
-        print(
-            '[DEBUG_GEOJSON_ERROR] Source "$EVENTS_SOURCE_ID" is NOT a GeoJsonSource. It is [31m${source.runtimeType}[0m');
+      } catch (e, st) {
+        print('[DEBUG_GEOJSON_ERROR] Exception while updating source: $e');
+        print(st);
         _pendingMapState = mapState;
       }
+
+      
+      // await mapboxMap!.style.setStyleSourceProperty(
+      //   EVENTS_SOURCE_ID,
+      //   "data",
+      //   jsonEncode(featureCollection),
+      // );
+
+      print('[DEBUG_GEOJSON_UPDATE] Source update successful.');
     } catch (e, st) {
-      print(
-          '[DEBUG_GEOJSON_ERROR] An error occurred while updating the source: $e');
+      print('[DEBUG_GEOJSON_ERROR] An error occurred while updating the source: $e');
       print(st);
       _pendingMapState = mapState;
     }
   }
+      // final source = await mapboxMap!.style.getSource(EVENTS_SOURCE_ID);
+      // if (source == null) {
+      //   print('[DEBUG_GEOJSON_UPDATE] Source not found, ставим в очередь.');
+      //   _pendingMapState = mapState;
+      //   return;
+      // }
+  //     if (source is GeoJsonSource) {
+  //       print(
+  //           '[DEBUG_GEOJSON_UPDATE] Source found. Updating source with ${features.length} features.');
+  //       await source.updateGeoJSON(jsonEncode(featureCollection));
+  //       print('[DEBUG_GEOJSON_UPDATE] Source update successful.');
+  //     } else {
+  //       print(
+  //           '[DEBUG_GEOJSON_ERROR] Source "$EVENTS_SOURCE_ID" is NOT a GeoJsonSource. It is [31m${source.runtimeType}[0m');
+  //       _pendingMapState = mapState;
+  //     }
+  //   } catch (e, st) {
+  //     print(
+  //         '[DEBUG_GEOJSON_ERROR] An error occurred while updating the source: $e');
+  //     print(st);
+  //     _pendingMapState = mapState;
+  //   }
+  // }
 
   /// Determines the correct icon name for a group of events.
   String _getIconNameForGroup(List<OrganizedEventModel> group) {
@@ -1433,6 +1539,12 @@ class _MapPageState extends State<MapPage> {
                       icon: SvgPicture.asset(
                           'assets/left_drawer/my_location.svg'))
                 ])));
+  }
+  Map<String, dynamic> _emptyFeatureCollection() {
+    return {
+      'type': 'FeatureCollection',
+      'features': [],
+    };
   }
 }
 

@@ -11,6 +11,10 @@ import 'package:acti_mobile/presentation/screens/profile/my_events/detail/event_
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:intl/intl.dart';
+import 'package:acti_mobile/presentation/screens/profile/my_events/requests/event_request_loader_screen.dart';
+import 'package:acti_mobile/configs/storage.dart';
+import 'package:acti_mobile/domain/api/auth/auth_api.dart';
+
 
 class NotificationService {
   static final NotificationService _notificationService =
@@ -45,22 +49,139 @@ class NotificationService {
         onDidReceiveNotificationResponse: notificationTapForeground);
   }
 
-  static void notificationTapBackground(NotificationResponse notification) {
-    print('background for messaging');
+  // static void notificationTapBackground(NotificationResponse notification) {
+  //   print('background for messaging');
+  // }
+  static Future<void> notificationTapBackground(
+      NotificationResponse notification) async {
+    if (notification.payload == null) return;
+
+    final Map<String, dynamic> data = jsonDecode(notification.payload!);
+
+    // 🔐 Проверка accessToken
+    final storage = SecureStorageService();
+    final accessToken = await storage.getAccessToken();
+
+    if (accessToken == null || AuthApi().isJwtExpired(accessToken)) {
+      final refreshed = await AuthApi().authRefreshToken();
+      if (refreshed == null) {
+        navigatorKey.currentState?.pushNamedAndRemoveUntil(
+          '/auth',
+          (route) => false,
+        );
+        return;
+      }
+    }
+
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) return;
+
+    final String? eventId = data['event_id'];
+    final String? chatId = data['chat_id'];
+    final String? userId = data["user_id"];
+    final String? isOrganizer = data["is_organizer"];
+    final String? type = data["type"];
+
+    if (type == "event_requests" &&
+        eventId != null &&
+        isOrganizer == "true") {
+      navigator.pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => EventRequestLoaderScreen(
+            eventId: eventId,
+            initialTabIndex: 0,
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (chatId != null) {
+      navigator.push(
+        MaterialPageRoute(
+          builder: (_) => ChatDetailScreen(
+            interlocutorChatId: chatId,
+          ),
+        ),
+      );
+    } else if (eventId != null) {
+      if (isOrganizer == "true") {
+        navigator.push(
+          MaterialPageRoute(
+            builder: (_) => EventDetailHomeScreen(
+              eventId: eventId,
+            ),
+          ),
+        );
+      } else {
+        navigator.push(
+          MaterialPageRoute(
+            builder: (_) => EventDetailScreen(
+              eventId: eventId,
+            ),
+          ),
+        );
+      }
+    } else if (userId != null) {
+      navigator.push(
+        MaterialPageRoute(
+          builder: (_) => PublicUserScreen(
+            userId: userId,
+          ),
+        ),
+      );
+    } else {
+      navigator.push(
+        MaterialPageRoute(
+          builder: (_) => MainScreen(initialIndex: 0),
+        ),
+      );
+    }
   }
+
 
   static Future<void> notificationTapForeground(
       NotificationResponse notification) async {
     if (notification.payload != null) {
       final Map<String, dynamic> data = jsonDecode(notification.payload!);
-      String? eventId = data['event_id'];
-      String? chatId = data['chat_id'];
-      String? userId = data["user_id"];
-      String? isOrganizer = data["is_organizer"];
+
+      // 🔐 Проверка accessToken
+      final storage = SecureStorageService();
+      final accessToken = await storage.getAccessToken();
+
+      if (accessToken == null || AuthApi().isJwtExpired(accessToken)) {
+        final refreshed = await AuthApi().authRefreshToken();
+        if (refreshed == null) {
+          navigatorKey.currentState?.pushNamedAndRemoveUntil(
+            '/auth',
+            (route) => false,
+          );
+          return;
+        }
+      }
 
       final navigator = navigatorKey.currentState;
-
       if (navigator == null) return;
+
+      final String? eventId = data['event_id'];
+      final String? chatId = data['chat_id'];
+      final String? userId = data["user_id"];
+      final String? isOrganizer = data["is_organizer"];
+      final String? type = data["type"];
+
+      if (type == "event_requests" &&
+          eventId != null &&
+          isOrganizer == "true") {
+        navigator.push(
+          MaterialPageRoute(
+            builder: (_) => EventRequestLoaderScreen(
+              eventId: eventId,
+              initialTabIndex: 0,
+            ),
+          ),
+        );
+        return;
+      }
 
       if (chatId != null) {
         navigator.push(
@@ -72,17 +193,13 @@ class NotificationService {
         );
       } else if (eventId != null) {
         if (isOrganizer == "true") {
-          try {
-            navigator.push(
-              MaterialPageRoute(
-                builder: (_) => EventDetailHomeScreen(
-                  eventId: eventId,
-                ),
+          navigator.push(
+            MaterialPageRoute(
+              builder: (_) => EventDetailHomeScreen(
+                eventId: eventId,
               ),
-            );
-          } on Exception catch (e) {
-            print("");
-          }
+            ),
+          );
         } else {
           navigator.push(
             MaterialPageRoute(
@@ -109,6 +226,140 @@ class NotificationService {
       }
     }
   }
+
+  // static Future<void> notificationTapForeground(
+  //     NotificationResponse notification) async {
+  //   if (notification.payload != null) {
+  //     final Map<String, dynamic> data = jsonDecode(notification.payload!);
+
+  //     final navigator = navigatorKey.currentState;
+  //     if (navigator == null) return;
+
+  //     final String? eventId = data['event_id'];
+  //     final String? chatId = data['chat_id'];
+  //     final String? userId = data["user_id"];
+  //     final String? isOrganizer = data["is_organizer"];
+  //     final String? type = data["type"];
+
+  //     if (type == "event_requests" &&
+  //         eventId != null &&
+  //         isOrganizer == "true") {
+  //       navigator.push(
+  //         MaterialPageRoute(
+  //           builder: (_) => EventRequestLoaderScreen(
+  //             eventId: eventId,
+  //             initialTabIndex: 0,
+  //           ),
+  //         ),
+  //         // (route) => false,
+  //       );
+  //       return;
+  //     }
+
+  //     if (chatId != null) {
+  //       navigator.push(
+  //         MaterialPageRoute(
+  //           builder: (_) => ChatDetailScreen(
+  //             interlocutorChatId: chatId,
+  //           ),
+  //         ),
+  //       );
+  //     } else if (eventId != null) {
+  //       if (isOrganizer == "true") {
+  //         navigator.push(
+  //           MaterialPageRoute(
+  //             builder: (_) => EventDetailHomeScreen(
+  //               eventId: eventId,
+  //             ),
+  //           ),
+  //         );
+  //       } else {
+  //         navigator.push(
+  //           MaterialPageRoute(
+  //             builder: (_) => EventDetailScreen(
+  //               eventId: eventId,
+  //             ),
+  //           ),
+  //         );
+  //       }
+  //     } else if (userId != null) {
+  //       navigator.push(
+  //         MaterialPageRoute(
+  //           builder: (_) => PublicUserScreen(
+  //             userId: userId,
+  //           ),
+  //         ),
+  //       );
+  //     } else {
+  //       navigator.push(
+  //         MaterialPageRoute(
+  //           builder: (_) => MainScreen(initialIndex: 0),
+  //         ),
+  //       );
+  //     }
+  //   }
+  // }
+
+  // static Future<void> notificationTapForeground(
+  //     NotificationResponse notification) async {
+  //   if (notification.payload != null) {
+  //     final Map<String, dynamic> data = jsonDecode(notification.payload!);
+  //     String? eventId = data['event_id'];
+  //     String? chatId = data['chat_id'];
+  //     String? userId = data["user_id"];
+  //     String? isOrganizer = data["is_organizer"];
+
+  //     final navigator = navigatorKey.currentState;
+
+  //     if (navigator == null) return;
+
+  //     if (chatId != null) {
+  //       navigator.push(
+  //         MaterialPageRoute(
+  //           builder: (_) => ChatDetailScreen(
+  //             interlocutorChatId: chatId,
+  //           ),
+  //         ),
+  //       );
+  //     } else if (eventId != null) {
+  //       if (isOrganizer == "true") {
+  //         try {
+  //           navigator.push(
+  //             MaterialPageRoute(
+  //               builder: (_) => EventDetailHomeScreen(
+  //                 eventId: eventId,
+  //               ),
+  //             ),
+  //           );
+  //         } on Exception catch (e) {
+  //           print("");
+  //         }
+  //       } else {
+  //         navigator.push(
+  //           MaterialPageRoute(
+  //             builder: (_) => EventDetailScreen(
+  //               eventId: eventId,
+  //             ),
+  //           ),
+  //         );
+  //       }
+  //     } else if (userId != null) {
+  //       navigator.push(
+  //         MaterialPageRoute(
+  //           builder: (_) => PublicUserScreen(
+  //             userId: userId,
+  //           ),
+  //         ),
+  //       );
+  //     } else {
+  //       navigator.push(
+  //         MaterialPageRoute(
+  //           builder: (_) => MainScreen(initialIndex: 0),
+  //         ),
+  //       );
+  //     }
+  //   }
+  // }
 
   Future<void> showMessageNotification(String title, String body) async {
     await flutterLocalNotificationsPlugin.show(

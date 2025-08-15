@@ -308,148 +308,419 @@ class _SelectInputScreenState extends State<SelectInputScreen> {
                 ),
               ),
               // Основной контент
-              Container(
-                padding: const EdgeInsets.only(
-                  top: 120,
-                  left: 45,
-                  right: 45,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    SvgPicture.asset('assets/icons/icon_acti.svg'),
-                    SizedBox(height: 40),
-                    Text(
-                      'Войти в приложение',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'Gilroy',
-                        color: authBlueColor,
-                        fontSize: 27,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
                       ),
-                    ),
-                    SizedBox(height: 40),
-                    Text(
-                      'Через сервис',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'Gilroy',
-                        fontSize: 20,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    SizedBox(height: 15),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Flexible(
-                          child: InkWell(
-                              onTap: () => _onSocialLogin('yandex'),
-                              child: SvgPicture.asset(
-                                  'assets/icons/icon_yandex_id.svg')),
-                        ),
-                        Flexible(
-                          child: InkWell(
-                              onTap: () => _onSocialLogin('vk'),
-                              child: SvgPicture.asset(
-                                  'assets/icons/icon_vk_id.svg')),
-                        ),
-                        if (Platform.isIOS)
-                          Flexible(
-                            child: InkWell(
+                      child: IntrinsicHeight(
+                        child: Padding(
+                          padding: const EdgeInsets.only(
+                            top: 120,
+                            left: 45,
+                            right: 45,
+                            bottom: 30,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              SvgPicture.asset('assets/icons/icon_acti.svg'),
+                              SizedBox(height: 40),
+                              Text(
+                                'Войти в приложение',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: 'Gilroy',
+                                  color: authBlueColor,
+                                  fontSize: 27,
+                                ),
+                              ),
+                              SizedBox(height: 40),
+                              Text(
+                                'Через сервис',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: 'Gilroy',
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              SizedBox(height: 15),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  Flexible(
+                                    child: InkWell(
+                                      onTap: () => _onSocialLogin('yandex'),
+                                      child: SvgPicture.asset('assets/icons/icon_yandex_id.svg'),
+                                    ),
+                                  ),
+                                  Flexible(
+                                    child: InkWell(
+                                      onTap: () => _onSocialLogin('vk'),
+                                      child: SvgPicture.asset('assets/icons/icon_vk_id.svg'),
+                                    ),
+                                  ),
+                                  if (Platform.isIOS)
+                                    Flexible(
+                                      child: InkWell(
+                                        onTap: () => _onSocialLogin('apple'),
+                                        child: SvgPicture.asset('assets/icons/icon_apple_id.svg'),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              SizedBox(height: 60),
+                              InkWell(
                                 onTap: () {
-                                  print('НАЖАЛИ НА APPLE!!!!');
-                                  debugPrint('НАЖАЛИ НА APPLE!!!!');
-                                  print('Вызываем _onSocialLogin с apple');
-                                  _onSocialLogin('apple');
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (context) => InputPhoneScreen()),
+                                  );
                                 },
-                                child: SvgPicture.asset(
-                                    'assets/icons/icon_apple_id.svg')),
-                          ),
-                      ],
-                    ),
-                    Spacer(),
-                    InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (context) => InputPhoneScreen()),
-                        );
-                      },
-                      child: Container(
-                        height: 59,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(25),
-                          color: mainBlueColor,
-                        ),
-                        child: Center(
-                          child: Text(
-                            'По номеру телефона',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontFamily: 'Inter',
-                            ),
+                                child: Container(
+                                  height: 59,
+                                  width: double.infinity,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(25),
+                                    color: mainBlueColor,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'По номеру телефона',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontFamily: 'Inter',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(height: 20),
+                              RichText(
+                                textAlign: TextAlign.center,
+                                text: TextSpan(
+                                  style: TextStyle(
+                                    color: Colors.black,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                  children: [
+                                    TextSpan(text: 'При входе и регистрации, вы соглашаетесь с '),
+                                    TextSpan(
+                                      text: 'пользовательским соглашением',
+                                      style: TextStyle(color: mainBlueColor),
+                                      recognizer: TapGestureRecognizer()
+                                        ..onTap = () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                                builder: (context) => const UserAgreementScreen()),
+                                          );
+                                        },
+                                    ),
+                                    TextSpan(text: ' и '),
+                                    TextSpan(
+                                      text: 'политикой конфиденциальности',
+                                      style: TextStyle(color: mainBlueColor),
+                                      recognizer: TapGestureRecognizer()
+                                        ..onTap = () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                                builder: (context) => const PrivacyPolicyScreen()),
+                                          );
+                                        },
+                                    ),
+                                    TextSpan(
+                                        text: ', а также подтверждаете, что вам 18 лет и более.'),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
                     ),
-                    SizedBox(height: 20),
-                    RichText(
-                      textAlign: TextAlign.center,
-                      text: TextSpan(
-                          style: TextStyle(
-                            color: Colors.black,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w400,
-                          ),
-                          children: [
-                            TextSpan(
-                                text:
-                                    'При входе и регистрации, вы соглашаетесь с '),
-                            TextSpan(
-                              text: 'пользовательским соглашением',
-                              style: TextStyle(
-                                color: mainBlueColor,
-                                // decoration: TextDecoration.underline
-                              ),
-                              recognizer: TapGestureRecognizer()
-                                ..onTap = () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                        builder: (context) =>
-                                            const UserAgreementScreen()),
-                                  );
-                                },
-                            ),
-                            TextSpan(text: ' и '),
-                            TextSpan(
-                              text: 'политикой конфиденциальности',
-                              style: TextStyle(
-                                color: mainBlueColor,
-                                // decoration: TextDecoration.underline
-                              ),
-                              recognizer: TapGestureRecognizer()
-                                ..onTap = () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                        builder: (context) =>
-                                            const PrivacyPolicyScreen()),
-                                  );
-                                },
-                            ),
-                            TextSpan(
-                                text:
-                                    ', а также подтверждаете, что вам 18 лет и более.'),
-                          ]),
-                    ),
-                    
-                  ],
-                ),
+                  );
+                },
               ),
+
+              // Container(
+              //   padding: const EdgeInsets.only(
+              //     top: 120,
+              //     left: 45,
+              //     right: 45,
+              //     bottom: 30, // Чуть подняли текст от края
+              //   ),
+              //   child: SingleChildScrollView(
+              //     child: Column(
+              //       crossAxisAlignment: CrossAxisAlignment.center,
+              //       children: [
+              //         SvgPicture.asset('assets/icons/icon_acti.svg'),
+              //         SizedBox(height: 40),
+              //         Text(
+              //           'Войти в приложение',
+              //           textAlign: TextAlign.center,
+              //           style: TextStyle(
+              //             fontFamily: 'Gilroy',
+              //             color: authBlueColor,
+              //             fontSize: 27,
+              //           ),
+              //         ),
+              //         SizedBox(height: 40),
+              //         Text(
+              //           'Через сервис',
+              //           textAlign: TextAlign.center,
+              //           style: TextStyle(
+              //             fontFamily: 'Gilroy',
+              //             fontSize: 20,
+              //             fontWeight: FontWeight.w500,
+              //           ),
+              //         ),
+              //         SizedBox(height: 15),
+              //         Row(
+              //           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              //           children: [
+              //             Flexible(
+              //               child: InkWell(
+              //                   onTap: () => _onSocialLogin('yandex'),
+              //                   child: SvgPicture.asset('assets/icons/icon_yandex_id.svg')),
+              //             ),
+              //             Flexible(
+              //               child: InkWell(
+              //                   onTap: () => _onSocialLogin('vk'),
+              //                   child: SvgPicture.asset('assets/icons/icon_vk_id.svg')),
+              //             ),
+              //             if (Platform.isIOS)
+              //               Flexible(
+              //                 child: InkWell(
+              //                     onTap: () => _onSocialLogin('apple'),
+              //                     child:
+              //                         SvgPicture.asset('assets/icons/icon_apple_id.svg')),
+              //               ),
+              //           ],
+              //         ),
+              //         SizedBox(height: 60), // Был Spacer(), теперь безопасный отступ
+              //         InkWell(
+              //           onTap: () {
+              //             Navigator.push(
+              //               context,
+              //               MaterialPageRoute(builder: (context) => InputPhoneScreen()),
+              //             );
+              //           },
+              //           child: Container(
+              //             height: 59,
+              //             width: double.infinity,
+              //             decoration: BoxDecoration(
+              //               borderRadius: BorderRadius.circular(25),
+              //               color: mainBlueColor,
+              //             ),
+              //             child: Center(
+              //               child: Text(
+              //                 'По номеру телефона',
+              //                 style: TextStyle(
+              //                   color: Colors.white,
+              //                   fontFamily: 'Inter',
+              //                 ),
+              //               ),
+              //             ),
+              //           ),
+              //         ),
+              //         SizedBox(height: 20),
+              //         RichText(
+              //           textAlign: TextAlign.center,
+              //           text: TextSpan(
+              //             style: TextStyle(
+              //               color: Colors.black,
+              //               fontSize: 10,
+              //               fontWeight: FontWeight.w400,
+              //             ),
+              //             children: [
+              //               TextSpan(
+              //                   text:
+              //                       'При входе и регистрации, вы соглашаетесь с '),
+              //               TextSpan(
+              //                 text: 'пользовательским соглашением',
+              //                 style: TextStyle(color: mainBlueColor),
+              //                 recognizer: TapGestureRecognizer()
+              //                   ..onTap = () {
+              //                     Navigator.push(
+              //                       context,
+              //                       MaterialPageRoute(
+              //                           builder: (context) =>
+              //                               const UserAgreementScreen()),
+              //                     );
+              //                   },
+              //               ),
+              //               TextSpan(text: ' и '),
+              //               TextSpan(
+              //                 text: 'политикой конфиденциальности',
+              //                 style: TextStyle(color: mainBlueColor),
+              //                 recognizer: TapGestureRecognizer()
+              //                   ..onTap = () {
+              //                     Navigator.push(
+              //                       context,
+              //                       MaterialPageRoute(
+              //                           builder: (context) =>
+              //                               const PrivacyPolicyScreen()),
+              //                     );
+              //                   },
+              //               ),
+              //               TextSpan(
+              //                   text: ', а также подтверждаете, что вам 18 лет и более.'),
+              //             ],
+              //           ),
+              //         ),
+              //       ],
+              //     ),
+              //   ),
+              // ),
+
+              // Container(
+              //   padding: const EdgeInsets.only(
+              //     top: 120,
+              //     left: 45,
+              //     right: 45,
+              //   ),
+              //   child: Column(
+              //     crossAxisAlignment: CrossAxisAlignment.center,
+              //     children: [
+              //       SvgPicture.asset('assets/icons/icon_acti.svg'),
+              //       SizedBox(height: 40),
+              //       Text(
+              //         'Войти в приложение',
+              //         textAlign: TextAlign.center,
+              //         style: TextStyle(
+              //           fontFamily: 'Gilroy',
+              //           color: authBlueColor,
+              //           fontSize: 27,
+              //         ),
+              //       ),
+              //       SizedBox(height: 40),
+              //       Text(
+              //         'Через сервис',
+              //         textAlign: TextAlign.center,
+              //         style: TextStyle(
+              //           fontFamily: 'Gilroy',
+              //           fontSize: 20,
+              //           fontWeight: FontWeight.w500,
+              //         ),
+              //       ),
+              //       SizedBox(height: 15),
+              //       Row(
+              //         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              //         children: [
+              //           Flexible(
+              //             child: InkWell(
+              //                 onTap: () => _onSocialLogin('yandex'),
+              //                 child: SvgPicture.asset(
+              //                     'assets/icons/icon_yandex_id.svg')),
+              //           ),
+              //           Flexible(
+              //             child: InkWell(
+              //                 onTap: () => _onSocialLogin('vk'),
+              //                 child: SvgPicture.asset(
+              //                     'assets/icons/icon_vk_id.svg')),
+              //           ),
+              //           if (Platform.isIOS)
+              //             Flexible(
+              //               child: InkWell(
+              //                   onTap: () {
+              //                     print('НАЖАЛИ НА APPLE!!!!');
+              //                     debugPrint('НАЖАЛИ НА APPLE!!!!');
+              //                     print('Вызываем _onSocialLogin с apple');
+              //                     _onSocialLogin('apple');
+              //                   },
+              //                   child: SvgPicture.asset(
+              //                       'assets/icons/icon_apple_id.svg')),
+              //             ),
+              //         ],
+              //       ),
+              //       Spacer(),
+              //       InkWell(
+              //         onTap: () {
+              //           Navigator.push(
+              //             context,
+              //             MaterialPageRoute(
+              //                 builder: (context) => InputPhoneScreen()),
+              //           );
+              //         },
+              //         child: Container(
+              //           height: 59,
+              //           width: double.infinity,
+              //           decoration: BoxDecoration(
+              //             borderRadius: BorderRadius.circular(25),
+              //             color: mainBlueColor,
+              //           ),
+              //           child: Center(
+              //             child: Text(
+              //               'По номеру телефона',
+              //               style: TextStyle(
+              //                 color: Colors.white,
+              //                 fontFamily: 'Inter',
+              //               ),
+              //             ),
+              //           ),
+              //         ),
+              //       ),
+              //       SizedBox(height: 20),
+              //       RichText(
+              //         textAlign: TextAlign.center,
+              //         text: TextSpan(
+              //             style: TextStyle(
+              //               color: Colors.black,
+              //               fontSize: 10,
+              //               fontWeight: FontWeight.w400,
+              //             ),
+              //             children: [
+              //               TextSpan(
+              //                   text:
+              //                       'При входе и регистрации, вы соглашаетесь с '),
+              //               TextSpan(
+              //                 text: 'пользовательским соглашением',
+              //                 style: TextStyle(
+              //                   color: mainBlueColor,
+              //                   // decoration: TextDecoration.underline
+              //                 ),
+              //                 recognizer: TapGestureRecognizer()
+              //                   ..onTap = () {
+              //                     Navigator.push(
+              //                       context,
+              //                       MaterialPageRoute(
+              //                           builder: (context) =>
+              //                               const UserAgreementScreen()),
+              //                     );
+              //                   },
+              //               ),
+              //               TextSpan(text: ' и '),
+              //               TextSpan(
+              //                 text: 'политикой конфиденциальности',
+              //                 style: TextStyle(
+              //                   color: mainBlueColor,
+              //                   // decoration: TextDecoration.underline
+              //                 ),
+              //                 recognizer: TapGestureRecognizer()
+              //                   ..onTap = () {
+              //                     Navigator.push(
+              //                       context,
+              //                       MaterialPageRoute(
+              //                           builder: (context) =>
+              //                               const PrivacyPolicyScreen()),
+              //                     );
+              //                   },
+              //               ),
+              //               TextSpan(
+              //                   text:
+              //                       ', а также подтверждаете, что вам 18 лет и более.'),
+              //             ]),
+              //       ),
+                    
+              //     ],
+              //   ),
+              // ),
             ],
           ),
         ),

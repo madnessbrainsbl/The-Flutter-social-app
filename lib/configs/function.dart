@@ -344,74 +344,124 @@ void showKidsAlertDialog(BuildContext context, String? subtitle,
   );
 }
 
+
 Future<void> showAlertOKDialog(BuildContext context, String? subtitle,
     {bool isTitled = false, String title = ''}) async {
-  await showDialog(
+  return showDialog<void>(
     context: context,
-    barrierDismissible: false,
-    barrierColor: Colors.black.withOpacity(0.5),
+    barrierDismissible: true,
     builder: (context) {
-      return Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 26),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              isTitled
-                  ? Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 18.35,
-                          fontWeight: FontWeight.w700,
-                          fontFamily: 'Inter'),
-                    )
-                  : Container(),
-              SizedBox(height: isTitled ? 8 : 0),
-              subtitle == null
-                  ? Container()
-                  : Text(
-                      subtitle,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w300,
-                          fontFamily: 'Inter'),
-                    ),
-              SizedBox(height: isTitled ? 14 : 24),
-              SizedBox(
-                width: double.infinity,
-                height: 59,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: mainBlueColor,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                  },
-                  child: const Text(
-                    'ОК',
-                    style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.white,
-                        fontFamily: 'Inter'),
-                  ),
-                ),
-              ),
-            ],
-          ),
+      return AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
         ),
+        title: isTitled
+            ? Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            : null,
+        content: subtitle != null
+            ? Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 16),
+              )
+            : null,
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFF4293EF),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            ),
+            child: const Text(
+              'Ок',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       );
     },
   );
 }
+
+// Future<void> showAlertOKDialog(BuildContext context, String? subtitle,
+//     {bool isTitled = false, String title = ''}) async {
+//   await showDialog(
+//     context: context,
+//     barrierDismissible: false,
+//     barrierColor: Colors.black.withOpacity(0.5),
+//     builder: (context) {
+//       return Dialog(
+//         backgroundColor: Colors.white,
+//         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+//         child: Padding(
+//           padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 26),
+//           child: Column(
+//             mainAxisSize: MainAxisSize.min,
+//             children: [
+//               isTitled
+//                   ? Text(
+//                       title,
+//                       textAlign: TextAlign.center,
+//                       style: TextStyle(
+//                           fontSize: 18.35,
+//                           fontWeight: FontWeight.w700,
+//                           fontFamily: 'Inter'),
+//                     )
+//                   : Container(),
+//               SizedBox(height: isTitled ? 8 : 0),
+//               subtitle == null
+//                   ? Container()
+//                   : Text(
+//                       subtitle,
+//                       textAlign: TextAlign.center,
+//                       style: TextStyle(
+//                           fontSize: 14,
+//                           fontWeight: FontWeight.w300,
+//                           fontFamily: 'Inter'),
+//                     ),
+//               SizedBox(height: isTitled ? 14 : 24),
+//               SizedBox(
+//                 width: double.infinity,
+//                 height: 59,
+//                 child: ElevatedButton(
+//                   style: ElevatedButton.styleFrom(
+//                     backgroundColor: mainBlueColor,
+//                     shape: RoundedRectangleBorder(
+//                       borderRadius: BorderRadius.circular(30),
+//                     ),
+//                     padding: const EdgeInsets.symmetric(vertical: 14),
+//                   ),
+//                   onPressed: () {
+//                     Navigator.of(context).pop();
+//                   },
+//                   child: const Text(
+//                     'ОК',
+//                     style: TextStyle(
+//                         fontSize: 20,
+//                         fontWeight: FontWeight.w500,
+//                         color: Colors.white,
+//                         fontFamily: 'Inter'),
+//                   ),
+//                 ),
+//               ),
+//             ],
+//           ),
+//         ),
+//       );
+//     },
+//   );
+// }
 
 void showCancelActivityDialog(
     BuildContext context,

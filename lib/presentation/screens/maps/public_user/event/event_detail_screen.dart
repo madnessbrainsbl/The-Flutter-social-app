@@ -26,6 +26,10 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:acti_mobile/presentation/widgets/resend_email_button.dart';
+import 'dart:ui' as ui;
+import 'package:acti_mobile/presentation/screens/profile/update_profile/update_profile_screen.dart';
+
 
 class EventDetailScreen extends StatefulWidget {
   final String eventId;
@@ -39,12 +43,14 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   bool isLoading = false;
   bool isJoined = false;
   bool isBlocked = false;
+  bool profileLoaded = false;
   bool showParticipants = false;
+  bool isPublicUser = true;
   late OrganizedEventModel organizedEvent;
   ProfileModel? profileModel;
+  
   int _currentPage = 0;
   late final PageController _pageController;
-  late final bool isPublicUser;
   late final userId;
   late ScrollController _participantsScrollController;
   final FocusNode _dateFocusNode = FocusNode();
@@ -57,23 +63,31 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     _pageController = PageController();
     _participantsScrollController = ScrollController();
     _initAsync();
-    initialize();
+    // initialize();
     super.initState();
   }
 
   Future<void> _initAsync() async {
     final storage = SecureStorageService();
     userId = await storage.getUserId();
-  }
 
-  initialize() {
+    if (!mounted) return;
     setState(() {
       isLoading = true;
     });
-    context
-        .read<ProfileBloc>()
-        .add(ProfileGetEventDetailEvent(eventId: widget.eventId));
+
+    context.read<ProfileBloc>().add(ProfileGetEventDetailEvent(eventId: widget.eventId));
   }
+
+
+  // initialize() {
+  //   setState(() {
+  //     isLoading = true;
+  //   });
+  //   context
+  //       .read<ProfileBloc>()
+  //       .add(ProfileGetEventDetailEvent(eventId: widget.eventId));
+  // }
 
   @override
   void dispose() {
@@ -91,6 +105,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         if (state is ProfileJoinedState) {
           setState(() {
             organizedEvent = state.eventModel;
+            profileLoaded = true;
             isLoading = false;
             isJoined = true;
           });
@@ -112,15 +127,24 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         if (state is ProfileGotEventDetailState) {
           setState(() {
             profileModel = state.profileModel;
+            profileLoaded = true;
             rewiewsModel = state.rewiews;
             isLoading = false;
             organizedEvent = state.eventModel;
-            isPublicUser = userId != state.eventModel.creatorId;
+
+            /// Ключевая строка:
+            isPublicUser = userId != null && userId != organizedEvent.creatorId;
+
+            /// Защита от неверного userId
+            if (organizedEvent.creatorId == userId) {
+              isPublicUser = false;
+            }
+
             isJoined = state.eventModel.join_status == 'confirmed' ||
-                state.eventModel.join_status == 'pending';
-            isBlocked =
-                state.eventModel.join_status == state.eventModel.freeSlots < 1;
-          });
+                      state.eventModel.join_status == 'pending';
+
+            isBlocked = state.eventModel.join_status == state.eventModel.freeSlots < 1;
+  });
           // Scroll to the end after the list is built
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (_participantsScrollController.hasClients) {
@@ -174,15 +198,15 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         backgroundColor: Colors.white,
         resizeToAvoidBottomInset: false,
         body: SafeArea(
-          top: false,
-          bottom: isGestureNavigation(context),
-          child: isLoading
-              ? LoaderWidget()
-              : Stack(
-                  children: [
-                    SingleChildScrollView(
-                      child: Column(
-                        children: [
+        top: false,
+        bottom: isGestureNavigation(context),
+        child: (isLoading || !profileLoaded)
+            ? LoaderWidget()
+            : Stack(
+                children: [
+                  SingleChildScrollView(
+                    child: Column(
+                      children: [
                           Stack(
                             children: [
                               organizedEvent.photos.isNotEmpty
@@ -342,34 +366,29 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                                                   backgroundColor:
                                                       Colors.grey[300],
                                                   child: ClipOval(
-                                                    child: CachedNetworkImage(
-                                                      imageUrl: organizedEvent
-                                                              .creator
-                                                              .photoUrl ??
-                                                          '',
-                                                      width: 40,
-                                                      height: 40,
-                                                      fit: BoxFit.cover,
-                                                      placeholder:
-                                                          (context, url) =>
-                                                              Container(
-                                                        color: Colors.grey[300],
-                                                        child: Icon(
-                                                            Icons.person,
-                                                            color: Colors
-                                                                .grey[400]),
-                                                      ),
-                                                      errorWidget: (context,
-                                                              url, error) =>
-                                                          Container(
-                                                        color: Colors.grey[300],
-                                                        child: Icon(
-                                                            Icons.person,
-                                                            color: Colors
-                                                                .grey[400]),
-                                                      ),
-                                                    ),
+                                                    child: organizedEvent.creator.photoUrl?.isNotEmpty == true
+                                                      ? CachedNetworkImage(
+                                                          imageUrl: organizedEvent.creator.photoUrl!,
+                                                          width: 40,
+                                                          height: 40,
+                                                          fit: BoxFit.cover,
+                                                          placeholder: (context, url) => Container(
+                                                            color: Colors.grey[300],
+                                                            child: Icon(Icons.person, color: Colors.grey[400]),
+                                                          ),
+                                                          errorWidget: (context, url, error) => Container(
+                                                            color: Colors.grey[300],
+                                                            child: Icon(Icons.person, color: Colors.grey[400]),
+                                                          ),
+                                                        )
+                                                      : Image.asset(
+                                                          'assets/images/image_profile.png',
+                                                          width: 40,
+                                                          height: 40,
+                                                          fit: BoxFit.cover,
+                                                        ),
                                                   ),
+
                                                 ),
                                                 const SizedBox(width: 10),
                                                 Column(
@@ -471,37 +490,29 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                                                       backgroundColor:
                                                           Colors.grey[300],
                                                       child: ClipOval(
-                                                        child:
-                                                            CachedNetworkImage(
-                                                          imageUrl: participant
-                                                                  .user
-                                                                  .photoUrl ??
-                                                              '',
-                                                          width: 60,
-                                                          height: 60,
-                                                          fit: BoxFit.cover,
-                                                          placeholder:
-                                                              (context, url) =>
-                                                                  Container(
-                                                            color: Colors
-                                                                .grey[300],
-                                                            child: Icon(
-                                                                Icons.person,
-                                                                color: Colors
-                                                                    .grey[400]),
-                                                          ),
-                                                          errorWidget: (context,
-                                                                  url, error) =>
-                                                              Container(
-                                                            color: Colors
-                                                                .grey[300],
-                                                            child: Icon(
-                                                                Icons.person,
-                                                                color: Colors
-                                                                    .grey[400]),
-                                                          ),
-                                                        ),
+                                                        child: participant.user.photoUrl?.isNotEmpty == true
+                                                          ? CachedNetworkImage(
+                                                              imageUrl: participant.user.photoUrl!,
+                                                              width: 60,
+                                                              height: 60,
+                                                              fit: BoxFit.cover,
+                                                              placeholder: (c, u) => Container(
+                                                                color: Colors.grey[300],
+                                                                child: Icon(Icons.person, color: Colors.grey[400]),
+                                                              ),
+                                                              errorWidget: (c, u, e) => Container(
+                                                                color: Colors.grey[300],
+                                                                child: Icon(Icons.person, color: Colors.grey[400]),
+                                                              ),
+                                                            )
+                                                          : Image.asset(
+                                                              'assets/images/image_profile.png',
+                                                              width: 60,
+                                                              height: 60,
+                                                              fit: BoxFit.cover,
+                                                            ),
                                                       ),
+
                                                     ),
                                                   ),
                                                   SizedBox(height: 5),
@@ -587,34 +598,29 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                                                   backgroundColor:
                                                       Colors.grey[300],
                                                   child: ClipOval(
-                                                    child: CachedNetworkImage(
-                                                      imageUrl: organizedEvent
-                                                              .creator
-                                                              .photoUrl ??
-                                                          '',
-                                                      width: 40,
-                                                      height: 40,
-                                                      fit: BoxFit.cover,
-                                                      placeholder:
-                                                          (context, url) =>
-                                                              Container(
-                                                        color: Colors.grey[300],
-                                                        child: Icon(
-                                                            Icons.person,
-                                                            color: Colors
-                                                                .grey[400]),
-                                                      ),
-                                                      errorWidget: (context,
-                                                              url, error) =>
-                                                          Container(
-                                                        color: Colors.grey[300],
-                                                        child: Icon(
-                                                            Icons.person,
-                                                            color: Colors
-                                                                .grey[400]),
-                                                      ),
-                                                    ),
+                                                    child: organizedEvent.creator.photoUrl?.isNotEmpty == true
+                                                      ? CachedNetworkImage(
+                                                          imageUrl: organizedEvent.creator.photoUrl!,
+                                                          width: 40,
+                                                          height: 40,
+                                                          fit: BoxFit.cover,
+                                                          placeholder: (c, u) => Container(
+                                                            color: Colors.grey[300],
+                                                            child: Icon(Icons.person, color: Colors.grey[400]),
+                                                          ),
+                                                          errorWidget: (c, u, e) => Container(
+                                                            color: Colors.grey[300],
+                                                            child: Icon(Icons.person, color: Colors.grey[400]),
+                                                          ),
+                                                        )
+                                                      : Image.asset(
+                                                          'assets/images/image_profile.png',
+                                                          width: 40,
+                                                          height: 40,
+                                                          fit: BoxFit.cover,
+                                                        ),
                                                   ),
+
                                                 ),
                                                 const SizedBox(width: 10),
                                                 Column(
@@ -722,6 +728,46 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
                                           if (!completedStatus.contains(
                                               organizedEvent.status)) ...[
+                                                if (profileModel?.isEmailVerified == false) ...[
+  // const SizedBox(height: 10),
+  // Row(
+  //   mainAxisAlignment: MainAxisAlignment.center,
+  //   children: [
+  //     Text(
+  //       'Вы не подтвердили почту',
+  //       style: TextStyle(
+  //         color: Colors.red,
+  //         fontSize: 12,
+  //         fontWeight: FontWeight.w500,
+  //       ),
+  //     ),
+  //     const SizedBox(width: 10),
+  //     OutlinedButton(
+  //       onPressed: () {
+  //         context.read<ProfileBloc>().add(ProfileResendEmailEvent());
+  //         ScaffoldMessenger.of(context).showSnackBar(
+  //           const SnackBar(content: Text('Письмо отправлено повторно')),
+  //         );
+  //       },
+  //       style: OutlinedButton.styleFrom(
+  //         side: BorderSide(color: mainBlueColor),
+  //         minimumSize: const ui.Size(0, 32),
+  //         padding: EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+  //       ),
+  //       child: const Text(
+  //         'Отправить ещё раз',
+  //         style: TextStyle(
+  //           color: mainBlueColor,
+  //           fontSize: 12,
+  //           fontWeight: FontWeight.w500,
+  //         ),
+  //       ),
+  //     ),
+  //   ],
+  // ),
+  // const SizedBox(height: 10),
+],
+
                                             // Дата и время
                                             infoRow(
                                               organizedEvent,
@@ -1217,65 +1263,152 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                         ],
                       ),
                     ),
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(30, 0, 30, 30),
-                        child: SizedBox(
-                          height: 59,
-                          width: double.infinity,
-                          child: !isPublicUser ||
-                                  completedStatus
-                                      .contains(organizedEvent.status)
-                              ? Container()
-                              : ElevatedButton(
-                                  onPressed: () {
-                                    if (profileModel!.isEmailVerified) {
-                                      setState(() {
-                                        isLoading = true;
-                                      });
-                                      isJoined
-                                          ? context.read<ProfileBloc>().add(
-                                              ProfileLeaveEvent(
-                                                  eventId: organizedEvent.id))
-                                          : context.read<ProfileBloc>().add(
-                                              ProfileJoinEvent(
-                                                  eventId: organizedEvent.id));
-                                    } else if (!profileModel!.isEmailVerified) {
-                                      showAlertOKDialog(context, null,
-                                          isTitled: true,
-                                          title: 'Подтвердите почту');
-                                    } else if (organizedEvent.freeSlots < 1) {
-                                      showAlertOKDialog(context, null,
-                                          isTitled: true,
-                                          title: 'Подтвердите почту');
-                                    }
-                                  },
-                                  style: ElevatedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                        vertical: 14),
-                                    backgroundColor: isBlocked
-                                        ? mainBlueColor
-                                        : (isJoined
-                                            ? Colors.red
-                                            : Color.fromRGBO(98, 207, 102, 1)),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(30),
+Align(
+  alignment: Alignment.bottomCenter,
+  child: Padding(
+    padding: const EdgeInsets.fromLTRB(30, 0, 30, 30),
+    // Column, чтобы можно было показать и предупреждение,
+    // и саму основную кнопку.
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+
+        // /// ----- Блок «Почта не подтверждена» -----
+        // if (profileLoaded && profileModel?.isEmailVerified == false) ...[
+        //   const Text(
+        //     'Вы не подтвердили почту',
+        //     style: TextStyle(
+        //       color: Colors.red,
+        //       fontSize: 14,
+        //       fontWeight: FontWeight.w500,
+        //     ),
+        //   ),
+        //   const SizedBox(height: 6),
+        //   OutlinedButton(
+        //     onPressed: () {
+        //       // повторно шлём письмо
+        //       context.read<ProfileBloc>().add(ProfileResendEmailEvent());
+        //       ScaffoldMessenger.of(context).showSnackBar(
+        //         const SnackBar(content: Text('Письмо отправлено повторно')),
+        //       );
+        //     },
+        //     style: OutlinedButton.styleFrom(
+        //       side: BorderSide(color: mainBlueColor),
+        //     ),
+        //     child: const Text(
+        //       'Отправить ещё раз',
+        //       style: TextStyle(color: mainBlueColor),
+        //     ),
+        //   ),
+        //   const SizedBox(height: 12),
+        // ],
+
+        /// ----- Основная кнопка «Пойду / Не пойду» -----
+        SizedBox(
+          height: 59,
+          width: double.infinity,
+          child: (!isPublicUser ||
+                  completedStatus.contains(organizedEvent.status))
+              ? const SizedBox.shrink()
+              : ElevatedButton(
+                  onPressed: () {
+                    // 1) профиль не заполнен
+                    if (profileLoaded && profileModel != null
+                        && profileModel!.isProfileCompleted == false) {
+                      showDialog(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          content: const Text(
+                            'Заполните профиль, чтобы участвовать в событиях',
+                            style: TextStyle(fontSize: 16),
+                            textAlign: TextAlign.center,
+                          ),
+                          actionsAlignment: MainAxisAlignment.center,
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              child: const Text('Позже'),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.of(ctx).pop();
+                                final state = context.read<ProfileBloc>().state;
+                                ProfileModel? pm;
+                                if (state is ProfileGotState) {
+                                  pm = state.profileModel;
+                                } else if (state is ProfileGotEventDetailState) {
+                                  pm = state.profileModel;
+                                }
+                                if (pm != null) {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => UpdateProfileScreen(
+                                        profileModel: pm!,
+                                      ),
                                     ),
-                                  ),
-                                  child: Text(
-                                    isBlocked
-                                        ? 'Написать организатору'
-                                        : (isJoined ? 'Не пойду' : 'Пойду'),
-                                    style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 16.46,
-                                        fontFamily: 'Gilroy'),
-                                  ),
-                                ),
+                                  );
+                                } else {
+                                  // если ещё нет ни одного из нужных стейтов — запрашиваем профиль
+                                  context.read<ProfileBloc>().add(ProfileGetEvent());
+                                }
+                              },
+                              child: const Text('Профиль'),
+                            ),
+                          ],
                         ),
-                      ),
+                      );
+                      return;
+                    }
+
+                    // 2) почта не подтверждена
+                    if (profileLoaded && profileModel != null
+                        && profileModel!.isEmailVerified == false) {
+                      showAlertOKDialog(
+                        context,
+                        null,
+                        isTitled: true,
+                        title: 'Подтвердите почту',
+                      );
+                      return;
+                    }
+
+                    // 3) всё ок — Join / Leave
+                    setState(() => isLoading = true);
+                    if (isJoined) {
+                      context.read<ProfileBloc>().add(
+                        ProfileLeaveEvent(eventId: organizedEvent.id),
+                      );
+                    } else {
+                      context.read<ProfileBloc>().add(
+                        ProfileJoinEvent(eventId: organizedEvent.id),
+                      );
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    backgroundColor: isBlocked
+                        ? mainBlueColor
+                        : (isJoined ? Colors.red : const Color.fromRGBO(98, 207, 102, 1)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30),
                     ),
+                  ),
+                  child: Text(
+                    isBlocked
+                        ? 'Написать организатору'
+                        : (isJoined ? 'Не пойду' : 'Пойду'),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16.46,
+                      fontFamily: 'Gilroy',
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    ),
+  ),
+),
                   ],
                 ),
         ),

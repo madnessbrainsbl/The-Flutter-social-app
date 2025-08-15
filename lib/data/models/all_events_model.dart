@@ -26,7 +26,8 @@ class AllEventsModel {
         "total": total,
         "limit": limit,
         "offset": offset,
-        "events": List<dynamic>.from(events.map((x) => x.toJson())),
+        "events": events.map((x) => x.toJson()).toList(),
+
       };
 }
 
@@ -146,25 +147,29 @@ class Event {
 
 class Category {
   final String id;
-  final String name;
-  final String iconPath;
+  final String? name;
+  final String? iconPath;
+  final String? type;
 
   Category({
     required this.id,
-    required this.name,
-    required this.iconPath,
+    this.name,
+    this.iconPath,
+    this.type,
   });
 
   factory Category.fromJson(Map<String, dynamic> json) => Category(
-        id: json["id"],
+        id: json["id"] ?? '',
         name: json["name"],
         iconPath: json["icon_path"],
+        type: json["type"],
       );
 
   Map<String, dynamic> toJson() => {
         "id": id,
         "name": name,
         "icon_path": iconPath,
+        "type": type,
       };
 }
 

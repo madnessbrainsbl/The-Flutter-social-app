@@ -58,8 +58,8 @@ extension CategoryAdapter on all_events.Category {
   profile_event.Category toProfileCategory() {
     return profile_event.Category(
       id: id,
-      name: name,
-      iconPath: iconPath,
+      name: name ?? '',         // ← вот здесь добавили fallback
+      iconPath: iconPath ?? '', // ← аналогично, если нужно
     );
   }
 }

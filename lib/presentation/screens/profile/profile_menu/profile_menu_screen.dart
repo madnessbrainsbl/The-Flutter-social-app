@@ -22,11 +22,14 @@ import 'package:acti_mobile/presentation/widgets/build_interest_chip.dart';
 import 'package:acti_mobile/presentation/widgets/loader_widget.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:acti_mobile/presentation/widgets/resend_email_button.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../update_profile/update_profile_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:acti_mobile/domain/repositories/categories_repository.dart';
+import 'package:acti_mobile/configs/storage.dart';
 
 class ProfileMenuScreen extends StatefulWidget {
   final Function(bool)? onSettingsChanged;
@@ -59,6 +62,7 @@ class SettingsPageProvider extends ChangeNotifier {
 
 class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
   bool isLoading = false;
+  bool profileLoaded = false;
   late ProfileModel profileModel;
   late List<SimiliarUsersModel> similiarUsersModel;
 
@@ -91,18 +95,20 @@ class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
           setState(() {
             isLoading = false;
           });
-          Navigator.push(context,
-              MaterialPageRoute(builder: (context) => InitialScreen()));
         }
         if (state is ProfileGotState) {
+          final emailVerified = state.profileModel.isEmailVerified;
+
+          if (emailVerified) {
+            final storage = SecureStorageService();
+            await storage.setUserVerified(true);
+          }
+
           if (!mounted) return;
           setState(() {
             profileModel = state.profileModel;
             similiarUsersModel = state.similiarUsersModel;
-          });
-
-          if (!mounted) return;
-          setState(() {
+            profileLoaded = true;
             isLoading = false;
           });
         }
@@ -113,8 +119,14 @@ class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
             isLoading = false;
           });
 
+          final msg = state is ProfileLogoutErrorState
+              ? state.message
+              : 'Ошибка при удалении аккаунта';
+          
+          debugPrint('[LOGOUT ERROR] $msg');
+
           ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text('Ошибка')));
+              .showSnackBar(SnackBar(content: Text('Ошибка выхода: $msg')));
         }
         if (state is ProfileGotErrorState) {
           if (!mounted) return;
@@ -217,7 +229,7 @@ class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
                                         });
                                         context
                                             .read<ProfileBloc>()
-                                            .add(ProfileLogoutEvent());
+                                            .add(ProfileLogoutEvent(context));
                                       },
                                       editFunction: () async {
                                         await Navigator.push(
@@ -302,6 +314,45 @@ class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  
+
+
+                                  // if (profileLoaded && (!profileModel.isProfileCompleted || !profileModel.isEmailVerified)) ...[
+                                  //   Container(
+                                  //     margin: const EdgeInsets.only(bottom: 20),
+                                  //     padding: const EdgeInsets.all(12),
+                                  //     decoration: BoxDecoration(
+                                  //       color: Colors.red.withOpacity(0.08),
+                                  //       borderRadius: BorderRadius.circular(12),
+                                  //     ),
+                                  //     child: Row(
+                                  //       crossAxisAlignment: CrossAxisAlignment.center,
+                                  //       children: [
+                                  //         const Icon(Icons.warning_amber_rounded, color: Colors.red),
+                                  //         const SizedBox(width: 10),
+                                  //         Expanded(
+                                  //           child: Text(
+                                  //             !profileModel.isProfileCompleted
+                                  //                 ? 'Сначала заполните профиль, чтобы пользоваться всеми функциями'
+                                  //                 : 'Вы ещё не подтвердили e-mail',
+                                  //             style: const TextStyle(fontSize: 13),
+                                  //           ),
+                                  //         ),
+                                  //         if (profileModel.isProfileCompleted && !profileModel.isEmailVerified)
+                                  //           const ResendEmailButton(
+                                  //             iconSize: 14,
+                                  //             padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                  //             textStyle: TextStyle(
+                                  //               fontSize: 11.5,
+                                  //               fontWeight: FontWeight.w500,
+                                  //               color: mainBlueColor,
+                                  //             ),
+                                  //           ),
+                                  //       ],
+                                  //     ),
+                                  //   ),
+                                  // ],
+
                                   const Text(
                                     'Профиль',
                                     style: TextStyle(
@@ -314,6 +365,105 @@ class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
                                   SizedBox(
                                     height: 23,
                                   ),
+                                  if (profileLoaded && !profileModel.isProfileCompleted) ...[
+                                    Container(
+                                      margin: const EdgeInsets.only(bottom: 20),
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: Colors.red.withOpacity(0.08),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                        children: [
+                                          const Icon(Icons.warning_amber_rounded, color: Colors.red),
+                                          const SizedBox(width: 10),
+                                          const Expanded(
+                                            child: Text(
+                                              'Сначала заполните профиль, чтобы пользоваться всеми функциями',
+                                              style: TextStyle(fontSize: 13),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ] else if (profileLoaded && !profileModel.isEmailVerified) ...[
+                                    Container(
+                                      margin: const EdgeInsets.only(bottom: 20),
+                                      padding: const EdgeInsets.all(16),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(18),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black12,
+                                            blurRadius: 10,
+                                            offset: Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                        children: [
+                                          const Text(
+                                            'Кажется, вы не завершили подтверждение почты.\nВы можете отправить письмо для подтверждения повторно.',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.black87,
+                                              fontFamily: 'Inter',
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                          const SizedBox(height: 16),
+                                          Center(
+                                            child: Material(
+                                              elevation: 1.5,
+                                              borderRadius: BorderRadius.circular(30),
+                                              child: Container(
+                                                height: 59,
+                                                width: MediaQuery.of(context).size.width * 0.8,
+                                                decoration: BoxDecoration(
+                                                  color: Color(0xFF4CAF50),
+                                                  borderRadius: BorderRadius.circular(30),
+                                                ),
+                                                child: Center(
+                                                  child: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    mainAxisAlignment: MainAxisAlignment.center,
+                                                    children: const [
+                                                      ResendEmailButton(
+                                                        iconSize: 20,
+                                                        padding: EdgeInsets.symmetric(horizontal: 0, vertical: 16),
+                                                        textStyle: TextStyle(
+                                                          fontSize: 17,
+                                                          fontWeight: FontWeight.bold,
+                                                          fontFamily: 'Gilroy',
+                                                          color: Colors.white,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                // child: const Center(
+                                                //   child: ResendEmailButton(
+                                                //     iconSize: 20,
+                                                //     padding: EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                                                //     textStyle: TextStyle(
+                                                //       fontSize: 17,
+                                                //       fontWeight: FontWeight.bold,
+                                                //       fontFamily: 'Gilroy',
+                                                //       color: Colors.white,
+                                                //     ),
+                                                //   ),
+                                                // ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+
+                                  ],
                                   const Text(
                                     'О себе',
                                     style: TextStyle(
@@ -389,7 +539,7 @@ class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
                                   const SizedBox(height: 11),
                                   Center(
                                     child: similiarUsersModel.isEmpty
-                                        ? buildNoUsers()
+                                        ? buildNoUsers(isAllCats: profileModel.categories.length >= CategoriesRepository().total)
                                         : SizedBox(
                                             width: MediaQuery.of(context)
                                                     .size
@@ -443,7 +593,7 @@ class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
     );
   }
 
-  Widget buildNoUsers() {
+  Widget buildNoUsers({bool isAllCats = false}) {
     return SizedBox(
       //width: MediaQuery.of(context).size.width * 0.8,
       child: Card(
@@ -456,7 +606,9 @@ class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 20),
           child: Text(
-            'Здесь скоро появится список людей со схожими интересами',
+            isAllCats
+              ? 'Чтобы увидеть похожих пользователей, выберите только ключевые интересы.'
+              : 'Здесь скоро появится список людей со схожими интересами',
             textAlign: TextAlign.center,
             style: TextStyle(
                 fontFamily: 'Gilroy',

@@ -10,10 +10,13 @@ import 'package:acti_mobile/presentation/screens/maps/map/map_screen.dart';
 import 'package:acti_mobile/presentation/screens/maps/map/widgets/custom_nav_bar.dart';
 import 'package:acti_mobile/presentation/screens/profile/my_events/widget/my_events_card.dart';
 import 'package:acti_mobile/presentation/widgets/activity_bar_widget.dart';
+import 'package:acti_mobile/presentation/screens/maps/public_user/event/event_detail_screen.dart';
 
 import 'package:acti_mobile/presentation/widgets/loader_widget.dart';
+import 'package:acti_mobile/domain/api/auth/auth_api.dart';
 
 import 'package:flutter/material.dart';
+import 'package:acti_mobile/main.dart';
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:developer' as developer;
@@ -25,11 +28,14 @@ import 'package:acti_mobile/presentation/screens/events/providers/filter_provide
 import 'package:acti_mobile/presentation/screens/events/screens/detail_vote_event_screen.dart';
 import 'package:acti_mobile/presentation/screens/events/widgets/filter_bottom_sheet.dart';
 import 'package:acti_mobile/presentation/screens/events/widgets/vote_event_card.dart';
+import 'package:acti_mobile/configs/storage.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:acti_mobile/presentation/screens/events/providers/vote_provider.dart';
 import 'package:acti_mobile/presentation/screens/events/screens/votes_screen.dart';
 import 'package:get/get.dart';
 import 'package:acti_mobile/presentation/screens/main/main_screen_provider.dart';
+import 'package:acti_mobile/data/models/profile_model.dart';
+
 
 extension StringCasingExtension on String {
   String capitalize() => '${this[0].toUpperCase()}${substring(1)}';
@@ -51,6 +57,7 @@ class EventsScreen extends StatefulWidget {
 }
 
 class _EventsScreenState extends State<EventsScreen> {
+  ProfileModel? _profileModel;
   bool isLoading = false;
   bool isVerified = false;
   bool isProfileCompleted = false;
@@ -76,6 +83,7 @@ class _EventsScreenState extends State<EventsScreen> {
   @override
   void initState() {
     super.initState();
+    context.read<ProfileBloc>().add(ProfileGetEvent());
     _getCurrentLocation();
     _applyFilters();
   }
@@ -108,61 +116,63 @@ class _EventsScreenState extends State<EventsScreen> {
   }
 
   Future<void> _initializeData() async {
+    developer.log('🔎 _initializeData with position: ${_currentPosition?.latitude}, ${_currentPosition?.longitude} radius=50');
     if (!mounted) return;
+
     setState(() {
       isLoading = true;
     });
 
-    // Запускаем получение геолокации и профиля параллельно
     _getCurrentLocation();
-    //context.read<ProfileBloc>().add(ProfileGetListEventsEvent());
 
     try {
       developer.log('Загрузка событий в EventsScreen:', name: 'EVENTS_SCREEN');
       developer.log(
-          'Координаты: ${_currentPosition?.latitude ?? 55.751244}, ${_currentPosition?.longitude ?? 37.618423}',
-          name: 'EVENTS_SCREEN');
+        'Координаты: ${_currentPosition?.latitude ?? 55.751244}, ${_currentPosition?.longitude ?? 37.618423}',
+        name: 'EVENTS_SCREEN',
+      );
 
       final events = await EventsApi().searchEvents(
         latitude: _currentPosition?.latitude ?? 55.751244,
         longitude: _currentPosition?.longitude ?? 37.618423,
-        radius: 50, // Уменьшаем радиус до 50 км
-        limit: 20, // Уменьшаем лимит до 20
-        offset: 0, // Добавляем offset
+        radius: 50,
+        limit: 20,
+        offset: 0,
+      );
+      developer.log(
+        'Ответ от EventsApi: ${events?.events?.map((e) => e.title).toList() ?? []}',
+        name: 'EVENTS_SCREEN',
       );
 
-      developer.log('Получено событий: ${events?.events.length ?? 0}',
-          name: 'EVENTS_SCREEN');
+      developer.log('Получено событий: ${events?.events.length ?? 0}', name: 'EVENTS_SCREEN');
 
-      if (mounted) {
-        setState(() {
-          eventsModel = events;
-          isLoading = false;
-        });
+      if (!mounted) return;
 
+      setState(() {
         if (events == null || events.events.isEmpty) {
-          developer.log('Для EventsScreen: События не найдены',
-              name: 'EventsScreen');
+          eventsModel = all_events.AllEventsModel(events: [], limit: 0, offset: 0, total: 0);
+          _hasMore = false;
+
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Ничего не нашлось'),
-              duration: Duration(seconds: 2),
-            ),
+            const SnackBar(content: Text('Ничего не нашлось')),
           );
+        } else {
+          eventsModel = events;
+          _hasMore = events.events.length == _limit;
         }
-      }
+
+        isLoading = false;
+      });
     } catch (e, stackTrace) {
-      developer.log('Для EventsScreen: Ошибка при загрузке событий: $e',
-          name: 'EventsScreen', error: e, stackTrace: stackTrace);
+      developer.log('Ошибка при загрузке событий: $e', error: e, stackTrace: stackTrace);
+
       if (mounted) {
         setState(() {
           isLoading = false;
         });
+
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Ошибка при загрузке событий: $e'),
-            duration: const Duration(seconds: 2),
-          ),
+          SnackBar(content: Text('Ошибка при загрузке событий: $e')),
         );
       }
     }
@@ -213,6 +223,7 @@ class _EventsScreenState extends State<EventsScreen> {
       isLoading = true;
     });
 
+    
     try {
       // --- Формируем параметры длительности ---
       int? durationMin;
@@ -236,15 +247,22 @@ class _EventsScreenState extends State<EventsScreen> {
       List<String> restrictions =
           List<String>.from(filterProvider.selectedAgeRestrictions);
 
-      final int radius = filterProvider.selectedRadius.round() == 0
-          ? 1
-          : filterProvider.selectedRadius.round();
+      final int radius = filterProvider.selectedRadius.round();
 
-      final eventType = filterProvider.getEventType();
+      // final int radius = filterProvider.selectedRadius.round() == 0
+      //     ? 1
+      //     : filterProvider.selectedRadius.round();
+
+      final rawEventType = filterProvider.getEventType();
+      final eventType = (rawEventType != null && rawEventType.isNotEmpty)
+          ? rawEventType
+          : null;
+      final typeToSend = (eventType != null && eventType.isNotEmpty) ? eventType : null;
       print(
           'DEBUG EventsScreen: isOnlineSelected = ${filterProvider.isOnlineSelected}');
       print('DEBUG EventsScreen: getEventType() returned = $eventType');
-
+      
+      developer.log('🔧 Applying filters: pos=${filterProvider.selectedMapAddressModel?.latitude ?? _currentPosition?.latitude}, radius=${radius}, search="${_searchController.text}"');
       final events = await EventsApi().searchEvents(
         latitude: filterProvider.selectedMapAddressModel?.latitude ??
             _currentPosition?.latitude ??
@@ -264,7 +282,7 @@ class _EventsScreenState extends State<EventsScreen> {
             : null,
         time_from: filterProvider.selectedTimeFrom,
         time_to: filterProvider.selectedTimeTo,
-        type: eventType,
+        type: typeToSend,
         price_min: filterProvider.priceMinText.isNotEmpty
             ? double.tryParse(filterProvider.priceMinText)
             : null,
@@ -286,23 +304,51 @@ class _EventsScreenState extends State<EventsScreen> {
         limit: _limit,
       );
 
+      developer.log(
+        'Ответ от EventsApi: ${events?.events?.map((e) => e.title).toList() ?? []}',
+        name: 'EVENTS_SCREEN',
+      );
+
       if (!mounted) return;
       setState(() {
-        if (reset) {
+        isLoading = false;
+
+        if (events == null || events.events.isEmpty) {
+          eventsModel = all_events.AllEventsModel(events: [], limit: 0, offset: 0, total: 0);
+          _hasMore = false;
+          return;
+        }
+
+        if (reset || eventsModel == null) {
           eventsModel = events;
         } else {
-          if (eventsModel != null && events != null) {
-            eventsModel = all_events.AllEventsModel(
-              total: events.total,
-              limit: events.limit,
-              offset: events.offset,
-              events: [...eventsModel!.events, ...events.events],
-            );
-          }
+          eventsModel = all_events.AllEventsModel(
+            total: events.total,
+            limit: events.limit,
+            offset: events.offset,
+            events: [...eventsModel!.events, ...events.events],
+          );
         }
-        isLoading = false;
-        _hasMore = events != null && events.events.length == _limit;
+
+        _hasMore = events.events.length == _limit;
       });
+
+      // setState(() {
+      //   if (reset) {
+      //     eventsModel = events;
+      //   } else {
+      //     if (eventsModel != null && events != null) {
+      //       eventsModel = all_events.AllEventsModel(
+      //         total: events.total,
+      //         limit: events.limit,
+      //         offset: events.offset,
+      //         events: [...eventsModel!.events, ...events.events],
+      //       );
+      //     }
+      //   }
+      //   isLoading = false;
+      //   _hasMore = events != null && events.events.length == _limit;
+      // });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -349,6 +395,26 @@ class _EventsScreenState extends State<EventsScreen> {
       voteProvider.setLoading(false);
     }
   }
+
+  // 1) Внутри _EventsScreenState (например, рядом с остальными методами) добавьте:
+  Future<bool> _checkAndRefreshAuth() async {
+    final storage = SecureStorageService();
+    final accessToken = await storage.getAccessToken();
+    // Нет токена или он просрочен
+    if (accessToken == null || AuthApi().isJwtExpired(accessToken)) {
+      // Пробуем рефрешнуть
+      final refreshed = await AuthApi().authRefreshToken();
+      if (refreshed == null) {
+        // Рефреш не удался — переходим на логин/регистрацию
+        navigatorKey.currentState
+            ?.pushNamedAndRemoveUntil('/auth', (r) => false);
+        return false;
+      }
+      // AuthApi.authRefreshToken() внутри себя уже сохраняет новые токены
+    }
+    return true;
+  }
+
 
   Future<void> _fetchSearchSuggestions(String query) async {
     if (query.isEmpty) {
@@ -491,6 +557,10 @@ class _EventsScreenState extends State<EventsScreen> {
   Widget build(BuildContext context) {
     return BlocListener<ProfileBloc, ProfileState>(
       listener: (context, state) {
+        if (state is ProfileGotState) {
+          // раз пришёл полный профиль — сохраняем
+          _profileModel = state.profileModel;
+        }
         if (state is ProfileGotListEventsState) {
           if (!mounted) return;
           setState(() {
@@ -768,12 +838,25 @@ class _EventsScreenState extends State<EventsScreen> {
                                                       }
                                                       final event = eventsModel!
                                                           .events[index];
-                                                      return MyCardEventWidget(
-                                                        organizedEvent: event
-                                                            .toOrganizedEventModel(),
-                                                        isPublicUser: true,
-                                                        isCompletedEvent: false,
+                                                      return InkWell(
+                                                        onTap: () async {
+                                                          // 1) Проверяем токен
+                                                          if (!await _checkAndRefreshAuth()) return;
+                                                          // 2) Всё ок — открываем детали события
+                                                          Navigator.push(
+                                                            context,
+                                                            MaterialPageRoute(
+                                                              builder: (_) => EventDetailScreen(eventId: event.id),
+                                                            ),
+                                                          );
+                                                        },
+                                                        child: MyCardEventWidget(
+                                                          organizedEvent: event.toOrganizedEventModel(),
+                                                          isPublicUser: true,
+                                                          isCompletedEvent: false,
+                                                        ),
                                                       );
+
                                                     },
                                                   ),
                                           ),

@@ -14,6 +14,10 @@ class ActiAuthStatusEvent extends AuthEvent {
   ActiAuthStatusEvent({required this.authReqId});
 }
 
+class ActiPushSentState extends AuthState {}
+class ActiCallSentState extends AuthState {}
+
+
 class ActiVerifyEvent extends AuthEvent {
   final String phone;
   final String code;
@@ -24,10 +28,16 @@ class ActiVerifyEvent extends AuthEvent {
 
 class ActiGetOnbordingEvent extends AuthEvent {}
 
+// class ActiSaveOnbordingEvent extends AuthEvent {
+//   final List<EventOnboarding> listOnboarding;
+
+//   ActiSaveOnbordingEvent({required this.listOnboarding});
+// }
+/// событие «сохранить интересы»
 class ActiSaveOnbordingEvent extends AuthEvent {
   final List<EventOnboarding> listOnboarding;
-
   ActiSaveOnbordingEvent({required this.listOnboarding});
+
 }
 
 class ActiCreateActivityEvent extends AuthEvent {
@@ -52,4 +62,7 @@ class SocialLoginRequested extends AuthEvent {
   List<Object?> get props => [request];
 }
 
-class AuthDeleteAccountEvent extends AuthEvent {}
+class AuthDeleteAccountEvent extends AuthEvent {
+  final BuildContext context;
+  AuthDeleteAccountEvent(this.context);
+}

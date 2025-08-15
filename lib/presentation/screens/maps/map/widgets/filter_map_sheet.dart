@@ -16,6 +16,7 @@ import 'package:acti_mobile/data/models/all_events_model.dart' as events;
 import 'dart:convert';
 import 'package:acti_mobile/domain/api/events/events_api.dart';
 import 'package:flutter_xlider/flutter_xlider.dart';
+import 'dart:ui' as flutter_ui;
 
 class TimeRange {
   final TimeOfDay startTime;
@@ -43,11 +44,43 @@ class _FilterMapSheetState extends State<FilterMapSheet>
   final TextEditingController _priceMinController = TextEditingController();
   final TextEditingController _priceMaxController = TextEditingController();
   final TextEditingController _cityController = TextEditingController();
-  final List<mapbox.Feature> _suggestions = [];
-  final bool _isLoading = false;
+  List<mapbox.Feature> _suggestions = [];
+  bool _isLoading = false;
   List<events.Category> _categories = [];
   bool _isLoadingCategories = false;
   Position? _currentMapPosition;
+
+  /// Утилита: разбивает список категорий на строки с суммарной шириной < maxWidth
+  List<List<String>> groupCategoriesByRow(
+      List<String> items, TextStyle style, double maxWidth, double padding) {
+    final rows = <List<String>>[];
+    var currentRow = <String>[];
+    var currentWidth = 0.0;
+
+    for (final item in items) {
+      final textWidth = (TextPainter(
+        text: TextSpan(text: item, style: style),
+        textDirection: flutter_ui.TextDirection.ltr,
+      )..layout()).size.width;
+
+      final itemWidth = textWidth + 2 * padding;
+
+      if (currentWidth + itemWidth > maxWidth) {
+        rows.add(currentRow);
+        currentRow = [item];
+        currentWidth = itemWidth + 5; // spacing
+      } else {
+        currentRow.add(item);
+        currentWidth += itemWidth + 5;
+      }
+    }
+
+    if (currentRow.isNotEmpty) {
+      rows.add(currentRow);
+    }
+
+    return rows;
+  }
 
   @override
   void initState() {
@@ -100,35 +133,35 @@ class _FilterMapSheetState extends State<FilterMapSheet>
     }
   }
 
-  // Future<void> _searchLocation(String place) async {
-  //   if (place.isEmpty) {
-  //     setState(() => _suggestions = []);
-  //     return;
-  //   }
+  Future<void> _searchLocation(String place) async {
+    if (place.isEmpty) {
+      setState(() => _suggestions = []);
+      return;
+    }
 
-  //   setState(() => _isLoading = true);
+    setState(() => _isLoading = true);
 
-  //   try {
-  //     final url =
-  //         'https://api.mapbox.com/geocoding/v5/mapbox.places/$place.json'
-  //         '?language=ru&country=ru&types=place'
-  //         '&access_token=pk.eyJ1IjoiYWN0aSIsImEiOiJjbWE5d2NnZm0xa2w3MmxzZ3J4NmF6YnlzIn0.ZugUX9QGcByj0HzVtbJVgg';
+    try {
+      final url =
+          'https://api.mapbox.com/geocoding/v5/mapbox.places/$place.json'
+          '?language=ru&country=ru&types=place'
+          '&access_token=pk.eyJ1IjoiYWN0aSIsImEiOiJjbWE5d2NnZm0xa2w3MmxzZ3J4NmF6YnlzIn0.ZugUX9QGcByj0HzVtbJVgg';
 
-  //     final response = await http.get(Uri.parse(url));
-  //     if (response.statusCode == 200) {
-  //       final results = mapbox.MapBoxModel.fromJson(jsonDecode(response.body));
-  //       setState(() {
-  //         _suggestions = results.features;
-  //       });
-  //     } else {
-  //       throw Exception('Ошибка: ${response.body}');
-  //     }
-  //   } catch (e) {
-  //     print('Ошибка поиска: $e');
-  //   } finally {
-  //     setState(() => _isLoading = false);
-  //   }
-  // }
+      final response = await http.get(Uri.parse(url));
+      if (response.statusCode == 200) {
+        final results = mapbox.MapBoxModel.fromJson(jsonDecode(response.body));
+        setState(() {
+          _suggestions = results.features;
+        });
+      } else {
+        throw Exception('Ошибка: ${response.body}');
+      }
+    } catch (e) {
+      print('Ошибка поиска: $e');
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
 
   Future<TimeRange?> _showTimeRangeDialog(BuildContext context,
       {TimeOfDay? initialStart, TimeOfDay? initialEnd}) async {
@@ -499,114 +532,114 @@ class _FilterMapSheetState extends State<FilterMapSheet>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           // Город
-                          // Text('Город (населённый пункт)',
-                          //     style: TextStyle(
-                          //       fontSize: 18,
-                          //       fontWeight: FontWeight.bold,
-                          //       fontFamily: 'Gilroy',
-                          //       color: authBlueColor,
-                          //     )),
-                          // Padding(
-                          //   padding: const EdgeInsets.symmetric(vertical: 8),
-                          //   child: Column(
-                          //     children: [
-                          //       SizedBox(
-                          //         height: 45,
-                          //         child: TextFormField(
-                          //           onChanged: (value) {
-                          //             if (value.isNotEmpty &&
-                          //                 filterProvider.selectedLocationType ==
-                          //                     'current') {
-                          //               filterProvider.updateLocationType('');
-                          //             }
-                          //             _searchLocation(value);
-                          //           },
-                          //           maxLines: 1,
-                          //           controller: _cityController,
-                          //           decoration: InputDecoration(
-                          //               contentPadding:
-                          //                   EdgeInsets.symmetric(horizontal: 16),
-                          //               fillColor: Colors.grey[200],
-                          //               filled: true,
-                          //               border: OutlineInputBorder(
-                          //                   gapPadding: 0,
-                          //                   borderRadius:
-                          //                       BorderRadius.circular(15),
-                          //                   borderSide: BorderSide.none),
-                          //               hintText: 'Введите город',
-                          //               hintStyle: TextStyle(
-                          //                   fontFamily: 'Gilroy',
-                          //                   fontSize: 16,
-                          //                   fontWeight: FontWeight.w400)),
-                          //         ),
-                          //       ),
-                          //       const SizedBox(height: 4),
-                          //       if (_isLoading)
-                          //         Padding(
-                          //           padding:
-                          //               const EdgeInsets.symmetric(vertical: 8.0),
-                          //           child: Center(
-                          //               child: CircularProgressIndicator(
-                          //             color: mainBlueColor,
-                          //             strokeWidth: 1.2,
-                          //           )),
-                          //         )
-                          //       else if (_suggestions.isNotEmpty)
-                          //         Container(
-                          //           constraints: BoxConstraints(maxHeight: 160),
-                          //           decoration: BoxDecoration(
-                          //             color: Colors.grey[100],
-                          //             borderRadius: BorderRadius.circular(10),
-                          //             border:
-                          //                 Border.all(color: Colors.grey[300]!),
-                          //           ),
-                          //           child: ListView.builder(
-                          //             shrinkWrap: true,
-                          //             itemCount: _suggestions.length,
-                          //             itemBuilder: (context, index) {
-                          //               final city = _suggestions[index];
-                          //               return ListTile(
-                          //                 dense: true,
-                          //                 title: Text(city.placeNameRu!,
-                          //                     style: TextStyle(
-                          //                         fontSize: 12,
-                          //                         fontFamily: 'Gilroy')),
-                          //                 onTap: () {
-                          //                   final parts =
-                          //                       city.placeNameRu?.split(', ');
-                          //                   if (parts!.length == 6) {
-                          //                     _cityController.text =
-                          //                         'г. ${parts[2]}';
-                          //                   } else {
-                          //                     _cityController.text =
-                          //                         city.placeNameRu!;
-                          //                   }
-                          //                   filterProvider.updateCityFilter(
-                          //                       _cityController.text);
-                          //                   // Создаем LocalAddressModel с координатами выбранного города
-                          //                   filterProvider.updateLocationFilter(
-                          //                     'city',
-                          //                     address: LocalAddressModel(
-                          //                       address: _cityController.text,
-                          //                       latitude: city.center!.last,
-                          //                       longitude: city.center!.first,
-                          //                       properties: null,
-                          //                     ),
-                          //                   );
-                          //                   filterProvider
-                          //                       .updateLocationType('city');
-                          //                   setState(() {
-                          //                     _suggestions = [];
-                          //                   });
-                          //                 },
-                          //               );
-                          //             },
-                          //           ),
-                          //         ),
-                          //     ],
-                          //   ),
-                          // ),
-                          // const SizedBox(height: 20),
+                          Text('Город (населённый пункт)',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: 'Gilroy',
+                                color: authBlueColor,
+                              )),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Column(
+                              children: [
+                                SizedBox(
+                                  height: 45,
+                                  child: TextFormField(
+                                    onChanged: (value) {
+                                      if (value.isNotEmpty &&
+                                          filterProvider.selectedLocationType ==
+                                              'current') {
+                                        filterProvider.updateLocationType('');
+                                      }
+                                      _searchLocation(value);
+                                    },
+                                    maxLines: 1,
+                                    controller: _cityController,
+                                    decoration: InputDecoration(
+                                        contentPadding:
+                                            EdgeInsets.symmetric(horizontal: 16),
+                                        fillColor: Colors.grey[200],
+                                        filled: true,
+                                        border: OutlineInputBorder(
+                                            gapPadding: 0,
+                                            borderRadius:
+                                                BorderRadius.circular(15),
+                                            borderSide: BorderSide.none),
+                                        hintText: 'Введите город',
+                                        hintStyle: TextStyle(
+                                            fontFamily: 'Gilroy',
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w400)),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                if (_isLoading)
+                                  Padding(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 8.0),
+                                    child: Center(
+                                        child: CircularProgressIndicator(
+                                      color: mainBlueColor,
+                                      strokeWidth: 1.2,
+                                    )),
+                                  )
+                                else if (_suggestions.isNotEmpty)
+                                  Container(
+                                    constraints: BoxConstraints(maxHeight: 160),
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey[100],
+                                      borderRadius: BorderRadius.circular(10),
+                                      border:
+                                          Border.all(color: Colors.grey[300]!),
+                                    ),
+                                    child: ListView.builder(
+                                      shrinkWrap: true,
+                                      itemCount: _suggestions.length,
+                                      itemBuilder: (context, index) {
+                                        final city = _suggestions[index];
+                                        return ListTile(
+                                          dense: true,
+                                          title: Text(city.placeNameRu!,
+                                              style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontFamily: 'Gilroy')),
+                                          onTap: () {
+                                            final parts =
+                                                city.placeNameRu?.split(', ');
+                                            if (parts!.length == 6) {
+                                              _cityController.text =
+                                                  'г. ${parts[2]}';
+                                            } else {
+                                              _cityController.text =
+                                                  city.placeNameRu!;
+                                            }
+                                            filterProvider.updateCityFilter(
+                                                _cityController.text);
+                                            // Создаем LocalAddressModel с координатами выбранного города
+                                            filterProvider.updateLocationFilter(
+                                              'city',
+                                              address: LocalAddressModel(
+                                                address: _cityController.text,
+                                                latitude: city.center!.last,
+                                                longitude: city.center!.first,
+                                                properties: null,
+                                              ),
+                                            );
+                                            filterProvider
+                                                .updateLocationType('city');
+                                            setState(() {
+                                              _suggestions = [];
+                                            });
+                                          },
+                                        );
+                                      },
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
 
                           // Дата
                           Text('Дата',
@@ -750,7 +783,7 @@ class _FilterMapSheetState extends State<FilterMapSheet>
                                 child: AnimatedContainer(
                                   duration: Duration(milliseconds: 100),
                                   curve: Curves.easeInBack,
-                                  width: 100,
+                                  width: 76,
                                   decoration: BoxDecoration(
                                     color: filterProvider.selectedDateFilter ==
                                             'period'
@@ -781,14 +814,29 @@ class _FilterMapSheetState extends State<FilterMapSheet>
                                   filterProvider.selectedDateTo != null))
                             Padding(
                               padding: const EdgeInsets.only(top: 8.0),
-                              child: Text(
-                                'Выбран период: ${filterProvider.selectedDateFrom != null ? DateFormat('dd.MM.yyyy').format(filterProvider.selectedDateFrom!) : ''} - ${filterProvider.selectedDateTo != null ? DateFormat('dd.MM.yyyy').format(filterProvider.selectedDateTo!) : ''}',
-                                style: TextStyle(
-                                  color: mainBlueColor,
-                                  fontWeight: FontWeight.w500,
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Text(
+                                  'Выбран период: '
+                                    '${filterProvider.selectedDateFrom != null ? DateFormat('dd.MM.yyyy').format(filterProvider.selectedDateFrom!) : ''} – '
+                                    '${filterProvider.selectedDateTo != null ? DateFormat('dd.MM.yyyy').format(filterProvider.selectedDateTo!) : ''}',
+                                  style: TextStyle(
+                                    color: mainBlueColor,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ),
+                            // Padding(
+                            //   padding: const EdgeInsets.only(top: 8.0),
+                            //   child: Text(
+                            //     'Выбран период: ${filterProvider.selectedDateFrom != null ? DateFormat('dd.MM.yyyy').format(filterProvider.selectedDateFrom!) : ''} - ${filterProvider.selectedDateTo != null ? DateFormat('dd.MM.yyyy').format(filterProvider.selectedDateTo!) : ''}',
+                            //     style: TextStyle(
+                            //       color: mainBlueColor,
+                            //       fontWeight: FontWeight.w500,
+                            //     ),
+                            //   ),
+                            // ),
                           const SizedBox(height: 10),
 
                           // Время
@@ -800,100 +848,95 @@ class _FilterMapSheetState extends State<FilterMapSheet>
                                 color: authBlueColor,
                               )),
                           SizedBox(height: 10),
-                          Wrap(
-                            spacing: 5.0,
-                            runSpacing: 10,
+                          Row(
                             children: [
-                              // "День" segment
-                              GestureDetector(
-                                onTap: () {
-                                  filterProvider.updateTimeFilter('day');
-                                },
-                                child: AnimatedContainer(
-                                  duration: Duration(milliseconds: 100),
-                                  curve: Curves.easeInBack,
-                                  decoration: BoxDecoration(
-                                    color: filterProvider.selectedTimeFilter ==
-                                            'day'
-                                        ? mainBlueColor
-                                        : Colors.grey[200],
-                                    borderRadius: BorderRadius.circular(30.0),
-                                  ),
-                                  padding: EdgeInsets.symmetric(
-                                      vertical: 8.0, horizontal: 16.0),
-                                  child: Text(
-                                    'День',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color:
-                                          filterProvider.selectedTimeFilter ==
-                                                  'day'
-                                              ? Colors.white
-                                              : Colors.black,
-                                      fontWeight: FontWeight.w500,
+                              // День и Вечер — одна серая капсула
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.grey[200],
+                                  borderRadius: BorderRadius.circular(30.0),
+                                ),
+                                child: Row(
+                                  children: [
+                                    GestureDetector(
+                                      onTap: () {
+                                        filterProvider.updateTimeFilter('day');
+                                      },
+                                      child: AnimatedContainer(
+                                        duration: Duration(milliseconds: 100),
+                                        curve: Curves.easeInBack,
+                                        decoration: BoxDecoration(
+                                          color: filterProvider.selectedTimeFilter == 'day'
+                                              ? mainBlueColor
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(30.0),
+                                        ),
+                                        padding: EdgeInsets.symmetric(vertical: 8.0, horizontal: 20.0),
+                                        child: Text(
+                                          'День',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: filterProvider.selectedTimeFilter == 'day'
+                                                ? Colors.white
+                                                : Colors.black,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    GestureDetector(
+                                      onTap: () {
+                                        filterProvider.updateTimeFilter('evening');
+                                      },
+                                      child: AnimatedContainer(
+                                        duration: Duration(milliseconds: 100),
+                                        curve: Curves.easeInBack,
+                                        decoration: BoxDecoration(
+                                          color: filterProvider.selectedTimeFilter == 'evening'
+                                              ? mainBlueColor
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(30.0),
+                                        ),
+                                        padding: EdgeInsets.symmetric(vertical: 8.0, horizontal: 20.0),
+                                        child: Text(
+                                          'Вечер',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: filterProvider.selectedTimeFilter == 'evening'
+                                                ? Colors.white
+                                                : Colors.black,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              // "Вечер" segment
-                              GestureDetector(
-                                onTap: () {
-                                  filterProvider.updateTimeFilter('evening');
-                                },
-                                child: AnimatedContainer(
-                                  duration: Duration(milliseconds: 100),
-                                  curve: Curves.easeInBack,
-                                  decoration: BoxDecoration(
-                                    color: filterProvider.selectedTimeFilter ==
-                                            'evening'
-                                        ? mainBlueColor
-                                        : Colors.grey[200],
-                                    borderRadius: BorderRadius.circular(30.0),
-                                  ),
-                                  padding: EdgeInsets.symmetric(
-                                      vertical: 8.0, horizontal: 16.0),
-                                  child: Text(
-                                    'Вечер',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color:
-                                          filterProvider.selectedTimeFilter ==
-                                                  'evening'
-                                              ? Colors.white
-                                              : Colors.black,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              // "Период" segment
+                              const SizedBox(width: 10),
+
+                              // Период — отдельно
                               GestureDetector(
                                 onTap: () async {
-                                  final TimeRange? picked =
-                                      await _showTimeRangeDialog(
+                                  final TimeRange? picked = await _showTimeRangeDialog(
                                     context,
-                                    initialStart:
-                                        filterProvider.selectedTimeFrom != null
-                                            ? TimeOfDay(
-                                                hour: int.parse(filterProvider
-                                                    .selectedTimeFrom!
-                                                    .split(':')[0]),
-                                                minute: 0)
-                                            : null,
-                                    initialEnd:
-                                        filterProvider.selectedTimeTo != null
-                                            ? TimeOfDay(
-                                                hour: int.parse(filterProvider
-                                                    .selectedTimeTo!
-                                                    .split(':')[0]),
-                                                minute: 0)
-                                            : null,
+                                    initialStart: filterProvider.selectedTimeFrom != null
+                                        ? TimeOfDay(
+                                            hour: int.parse(
+                                                filterProvider.selectedTimeFrom!.split(':')[0]),
+                                            minute: 0)
+                                        : null,
+                                    initialEnd: filterProvider.selectedTimeTo != null
+                                        ? TimeOfDay(
+                                            hour: int.parse(
+                                                filterProvider.selectedTimeTo!.split(':')[0]),
+                                            minute: 0)
+                                        : null,
                                   );
                                   if (picked != null) {
                                     filterProvider.updateTimeFilter(
                                       'period',
-                                      from:
-                                          '${picked.startTime.format(context)}:00',
+                                      from: '${picked.startTime.format(context)}:00',
                                       to: '${picked.endTime.format(context)}:00',
                                     );
                                   }
@@ -902,23 +945,19 @@ class _FilterMapSheetState extends State<FilterMapSheet>
                                   duration: Duration(milliseconds: 100),
                                   curve: Curves.easeInBack,
                                   decoration: BoxDecoration(
-                                    color: filterProvider.selectedTimeFilter ==
-                                            'period'
+                                    color: filterProvider.selectedTimeFilter == 'period'
                                         ? mainBlueColor
                                         : Colors.grey[200],
                                     borderRadius: BorderRadius.circular(30.0),
                                   ),
-                                  padding: EdgeInsets.symmetric(
-                                      vertical: 8.0, horizontal: 16.0),
+                                  padding: EdgeInsets.symmetric(vertical: 8.0, horizontal: 16.0),
                                   child: Text(
                                     'Период',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color:
-                                          filterProvider.selectedTimeFilter ==
-                                                  'period'
-                                              ? Colors.white
-                                              : Colors.black,
+                                      color: filterProvider.selectedTimeFilter == 'period'
+                                          ? Colors.white
+                                          : Colors.black,
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
@@ -1064,43 +1103,43 @@ class _FilterMapSheetState extends State<FilterMapSheet>
                                 ),
                               ),
                               // // "Метро" segment
-                              // GestureDetector(
-                              //   onTap: () {
-                              //     if (_cityController.text.isNotEmpty) {
-                              //       _cityController.clear();
-                              //       filterProvider.updateCityFilter('');
-                              //     }
-                              //     filterProvider.updateLocationType('metro');
-                              //   },
-                              //   child: AnimatedContainer(
-                              //     duration: Duration(milliseconds: 100),
-                              //     curve: Curves.easeInBack,
-                              //     decoration: BoxDecoration(
-                              //       color: filterProvider.selectedLocationType ==
-                              //               'metro'
-                              //           ? mainBlueColor
-                              //           : Colors.grey[200],
-                              //       borderRadius: BorderRadius.circular(30.0),
-                              //     ),
-                              //     padding: EdgeInsets.symmetric(
-                              //         vertical: 8.0, horizontal: 16.0),
-                              //     child: Text(
-                              //       'Метро',
-                              //       style: TextStyle(
-                              //         fontSize: 11,
-                              //         color:
-                              //             filterProvider.selectedLocationType ==
-                              //                     'metro'
-                              //                 ? Colors.white
-                              //                 : Colors.black,
-                              //         fontWeight: FontWeight.w500,
-                              //       ),
-                              //     ),
-                              //   ),
-                              // ),
+                              GestureDetector(
+                                onTap: () {
+                                  if (_cityController.text.isNotEmpty) {
+                                    _cityController.clear();
+                                    filterProvider.updateCityFilter('');
+                                  }
+                                  filterProvider.updateLocationType('metro');
+                                },
+                                child: AnimatedContainer(
+                                  duration: Duration(milliseconds: 100),
+                                  curve: Curves.easeInBack,
+                                  decoration: BoxDecoration(
+                                    color: filterProvider.selectedLocationType ==
+                                            'metro'
+                                        ? mainBlueColor
+                                        : Colors.grey[200],
+                                    borderRadius: BorderRadius.circular(30.0),
+                                  ),
+                                  padding: EdgeInsets.symmetric(
+                                      vertical: 8.0, horizontal: 16.0),
+                                  child: Text(
+                                    'Метро',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color:
+                                          filterProvider.selectedLocationType ==
+                                                  'metro'
+                                              ? Colors.white
+                                              : Colors.black,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
-                          // const SizedBox(height: 20),
+                          const SizedBox(height: 20),
 
                           // Радиус поиска
                           Column(
@@ -1255,27 +1294,26 @@ class _FilterMapSheetState extends State<FilterMapSheet>
 
                           // Тип события
 
-                          // Row(
-                          //   children: [
-                          //     Text('Онлайн',
-                          //         style: TextStyle(
-                          //           fontSize: 20,
-                          //           fontWeight: FontWeight.w500,
-                          //           fontFamily: 'Gilroy',
-                          //           color: authBlueColor,
-                          //         )),
-                          //     Checkbox(
-                          //       value: filterProvider.isOnlineSelected,
-                          //       onChanged: (value) {
-                          //         filterProvider
-                          //             .updateOnlineStatus(value ?? false);
-                          //       },
-                          //       side: BorderSide(color: mainBlueColor, width: 2),
-                          //       activeColor: mainBlueColor,
-                          //     ),
-                          //   ],
-                          // ),
-                          // const SizedBox(height: 20),
+                          Row(
+                            children: [
+                              Text('Онлайн',
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w500,
+                                    fontFamily: 'Gilroy',
+                                    color: authBlueColor,
+                                  )),
+                              Checkbox(
+                                value: filterProvider.isOnlineSelected,
+                                onChanged: (value) {
+                                  filterProvider
+                                      .updateOnlineStatus(value ?? false);
+                                },
+                                side: BorderSide(color: mainBlueColor, width: 2),
+                                activeColor: mainBlueColor,
+                              ),
+                            ],
+                          ),
 
                           // Цена
                           Text('Цена',
@@ -1456,49 +1494,49 @@ class _FilterMapSheetState extends State<FilterMapSheet>
                             runSpacing: 10,
                             children: [
                               // "18+" segment
-                              GestureDetector(
-                                onTap: () {
-                                  final restrictions = List<String>.from(
-                                      filterProvider.selectedAgeRestrictions);
+                              Container(
+                                width: 88,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    final restrictions = List<String>.from(filterProvider.selectedAgeRestrictions);
 
-                                  if (restrictions
-                                      .contains('isKidsNotAllowed')) {
-                                    restrictions.remove('isKidsNotAllowed');
-                                  } else {
-                                    restrictions.add('isKidsNotAllowed');
-                                    restrictions.remove(
-                                        'withKids'); // Удаляем 'Можно с детьми', если 18+ выбрано
-                                  }
-                                  filterProvider
-                                      .updateAgeRestrictions(restrictions);
-                                },
-                                child: AnimatedContainer(
-                                  duration: Duration(milliseconds: 100),
-                                  curve: Curves.easeInBack,
-                                  decoration: BoxDecoration(
-                                    color: filterProvider
-                                            .selectedAgeRestrictions
-                                            .contains('isKidsNotAllowed')
-                                        ? mainBlueColor
-                                        : Colors.grey[200],
-                                    borderRadius: BorderRadius.circular(30.0),
-                                  ),
-                                  padding: EdgeInsets.symmetric(
-                                      vertical: 8.0, horizontal: 16.0),
-                                  child: Text(
-                                    '18+',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: filterProvider
-                                              .selectedAgeRestrictions
-                                              .contains('isKidsNotAllowed')
-                                          ? Colors.white
-                                          : Colors.black,
-                                      fontWeight: FontWeight.w500,
+                                    if (restrictions.contains('isKidsNotAllowed')) {
+                                      restrictions.remove('isKidsNotAllowed');
+                                    } else {
+                                      restrictions.add('isKidsNotAllowed');
+                                      restrictions.remove('withKids');
+                                    }
+
+                                    filterProvider.updateAgeRestrictions(restrictions);
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: Duration(milliseconds: 100),
+                                    curve: Curves.easeInBack,
+                                    decoration: BoxDecoration(
+                                      color: filterProvider.selectedAgeRestrictions.contains('isKidsNotAllowed')
+                                          ? mainBlueColor
+                                          : Colors.grey[200],
+                                      borderRadius: BorderRadius.circular(30.0),
+                                    ),
+                                    alignment: Alignment.center,
+                                    // Убираем horizontal padding, чтобы не сжимал ширину
+                                    padding: EdgeInsets.symmetric(vertical: 8.0),
+                                    child: Center(
+                                      child: Text(
+                                        '18+',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: filterProvider.selectedAgeRestrictions.contains('isKidsNotAllowed')
+                                              ? Colors.white
+                                              : Colors.black,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
+
                               // "Можно с детьми" segment
                               GestureDetector(
                                 onTap: () {
@@ -1608,116 +1646,111 @@ class _FilterMapSheetState extends State<FilterMapSheet>
                                 color: authBlueColor,
                               )),
                           const SizedBox(height: 8),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: Colors.grey[200],
-                              borderRadius: BorderRadius.circular(30.0),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                              children: [
-                                // "Без разницы"
-                                GestureDetector(
-                                  onTap: () {
-                                    filterProvider.updatePeopleFilter('any');
-                                  },
-                                  child: AnimatedContainer(
-                                    duration: Duration(milliseconds: 100),
-                                    curve: Curves.easeInBack,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          filterProvider.selectedPeopleFilter ==
-                                                  'any'
+                          Row(
+                            children: [
+                              // Серая капсула с "Без разницы" и "до 15 человек"
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.grey[200],
+                                  borderRadius: BorderRadius.circular(30.0),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // "Без разницы"
+                                    GestureDetector(
+                                      onTap: () {
+                                        filterProvider.updatePeopleFilter('any');
+                                      },
+                                      child: AnimatedContainer(
+                                        duration: Duration(milliseconds: 100),
+                                        curve: Curves.easeInBack,
+                                        decoration: BoxDecoration(
+                                          color: filterProvider.selectedPeopleFilter == 'any'
                                               ? mainBlueColor
                                               : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(30.0),
-                                    ),
-                                    padding: EdgeInsets.symmetric(
-                                        vertical: 8.0, horizontal: 16.0),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      'Без разницы',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: filterProvider
-                                                    .selectedPeopleFilter ==
-                                                'any'
-                                            ? Colors.white
-                                            : Colors.black,
-                                        fontWeight: FontWeight.w500,
+                                          borderRadius: BorderRadius.circular(30.0),
+                                        ),
+                                        padding: EdgeInsets.symmetric(
+                                            vertical: 8.0, horizontal: 16.0),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          'Без разницы',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: filterProvider.selectedPeopleFilter == 'any'
+                                                ? Colors.white
+                                                : Colors.black,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
                                       ),
+                                    ),
+                                    // "до 15 человек"
+                                    GestureDetector(
+                                      onTap: () {
+                                        filterProvider.updatePeopleFilter('upTo15');
+                                      },
+                                      child: AnimatedContainer(
+                                        duration: Duration(milliseconds: 100),
+                                        curve: Curves.easeInBack,
+                                        decoration: BoxDecoration(
+                                          color: filterProvider.selectedPeopleFilter == 'upTo15'
+                                              ? mainBlueColor
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(30.0),
+                                        ),
+                                        padding: EdgeInsets.symmetric(
+                                            vertical: 8.0, horizontal: 16.0),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          'до 15 человек',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: filterProvider.selectedPeopleFilter == 'upTo15'
+                                                ? Colors.white
+                                                : Colors.black,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              const SizedBox(width: 10),
+
+                              // "Свой вариант" отдельно
+                              GestureDetector(
+                                onTap: () {
+                                  filterProvider.updatePeopleFilter('custom');
+                                },
+                                child: AnimatedContainer(
+                                  duration: Duration(milliseconds: 100),
+                                  curve: Curves.easeInBack,
+                                  decoration: BoxDecoration(
+                                    color: filterProvider.selectedPeopleFilter == 'custom'
+                                        ? mainBlueColor
+                                        : Colors.grey[200],
+                                    borderRadius: BorderRadius.circular(30.0),
+                                  ),
+                                  padding: EdgeInsets.symmetric(
+                                      vertical: 8.0, horizontal: 16.0),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    'Свой вариант',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: filterProvider.selectedPeopleFilter == 'custom'
+                                          ? Colors.white
+                                          : Colors.black,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                 ),
-                                // "до 15 человек"
-                                GestureDetector(
-                                  onTap: () {
-                                    filterProvider.updatePeopleFilter('upTo15');
-                                  },
-                                  child: AnimatedContainer(
-                                    duration: Duration(milliseconds: 100),
-                                    curve: Curves.easeInBack,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          filterProvider.selectedPeopleFilter ==
-                                                  'upTo15'
-                                              ? mainBlueColor
-                                              : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(30.0),
-                                    ),
-                                    padding: EdgeInsets.symmetric(
-                                        vertical: 8.0, horizontal: 16.0),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      'до 15 человек',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: filterProvider
-                                                    .selectedPeopleFilter ==
-                                                'upTo15'
-                                            ? Colors.white
-                                            : Colors.black,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                // "Свой вариант"
-                                GestureDetector(
-                                  onTap: () {
-                                    filterProvider.updatePeopleFilter('custom');
-                                  },
-                                  child: AnimatedContainer(
-                                    duration: Duration(milliseconds: 100),
-                                    curve: Curves.easeInBack,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          filterProvider.selectedPeopleFilter ==
-                                                  'custom'
-                                              ? mainBlueColor
-                                              : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(30.0),
-                                    ),
-                                    padding: EdgeInsets.symmetric(
-                                        vertical: 8.0, horizontal: 16.0),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      'Диапазон',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: filterProvider
-                                                    .selectedPeopleFilter ==
-                                                'custom'
-                                            ? Colors.white
-                                            : Colors.black,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                           if (filterProvider.selectedPeopleFilter == 'custom')
                             Padding(
@@ -1943,49 +1976,50 @@ class _FilterMapSheetState extends State<FilterMapSheet>
                               ),
                             )
                           else
-                            Wrap(
-                              spacing: 5.0,
-                              runSpacing: 10,
-                              children: _categories.map((category) {
-                                return GestureDetector(
-                                  onTap: () {
-                                    final categoryIds = List<String>.from(
-                                        filterProvider.selectedCategoryIds);
-                                    if (categoryIds.contains(category.id)) {
-                                      categoryIds.remove(category.id);
-                                    } else {
-                                      categoryIds.add(category.id);
-                                    }
-                                    filterProvider
-                                        .updateCategoryIds(categoryIds);
-                                  },
-                                  child: AnimatedContainer(
-                                    duration: Duration(milliseconds: 100),
-                                    curve: Curves.easeInBack,
-                                    decoration: BoxDecoration(
-                                      color: filterProvider.selectedCategoryIds
-                                              .contains(category.id)
-                                          ? mainBlueColor
-                                          : Colors.grey[200],
-                                      borderRadius: BorderRadius.circular(30.0),
-                                    ),
-                                    padding: EdgeInsets.symmetric(
-                                        vertical: 8.0, horizontal: 16.0),
-                                    child: Text(
-                                      category.name,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: filterProvider
-                                                .selectedCategoryIds
-                                                .contains(category.id)
-                                            ? Colors.white
-                                            : Colors.black,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final style = TextStyle(fontSize: 11, fontWeight: FontWeight.w500);
+                                final rowItems = groupCategoriesByRow(
+                                  _categories.map((e) => e.name ?? '').toList(),
+                                  style,
+                                  constraints.maxWidth,
+                                  16, // horizontal padding
                                 );
-                              }).toList(),
+
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: rowItems.map((row) {
+                                    return Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: row.map((name) {
+                                        final isSelected = filterProvider.selectedCategoryIds.contains(name);
+                                        return GestureDetector(
+                                          onTap: () {
+                                            final ids = List<String>.from(filterProvider.selectedCategoryIds);
+                                            if (ids.contains(name)) {
+                                              ids.remove(name);
+                                            } else {
+                                              ids.add(name);
+                                            }
+                                            filterProvider.updateCategoryIds(ids);
+                                          },
+                                          child: Container(
+                                            margin: EdgeInsets.only(bottom: 10),
+                                            padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                                            decoration: BoxDecoration(
+                                              color: isSelected ? mainBlueColor : Colors.grey[200],
+                                              borderRadius: BorderRadius.circular(30),
+                                            ),
+                                            child: Text(name, style: style.copyWith(
+                                              color: isSelected ? Colors.white : Colors.black,
+                                            )),
+                                          ),
+                                        );
+                                      }).toList(),
+                                    );
+                                  }).toList(),
+                                );
+                              },
                             ),
                           const SizedBox(height: 20),
                         ],
@@ -2008,7 +2042,7 @@ class _FilterMapSheetState extends State<FilterMapSheet>
                         backgroundColor: authBlueColor,
                         foregroundColor: Colors.white,
                       ),
-                      child: Text('Применить фильтры',
+                      child: Text('Сохранить',
                           style: TextStyle(fontSize: 18)),
                     ),
                   ),

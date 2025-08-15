@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'dart:developer' as developer;
-import 'package:acti_mobile/configs/constants.dart'; // Импортируем константу API
+import 'package:acti_mobile/configs/constants.dart'; // API & buildWsUrl
 
 WebSocketChannel? onlineChannelSocket;
 AllChatWebSocketService? globalAllChatWebSocketService;
@@ -11,10 +11,11 @@ List<ChatWebSocketService> globalChatWebSocketServices = [];
 
 Future<void> connectToOnlineStatus(String accessToken) async {
   try {
-    assert(WS_API.startsWith('ws://') || WS_API.startsWith('wss://'),
-        'WS_API must be a valid WebSocket URI');
+    // assert(WS_API.startsWith('ws://') || WS_API.startsWith('wss://'),
+    //     'WS_API must be a valid WebSocket URI');
 
-    final uri = Uri.parse('$WS_API/ws/v1/users/status?token=$accessToken');
+    // final uri = Uri.parse('$WS_API/ws/v1/users/status?token=$accessToken');
+    final uri = Uri.parse(buildWsUrl('/ws/v1/users/status', token: accessToken));
     developer.log('Подключение к WebSocket: $uri', name: 'WEBSOCKET');
 
     final socket = WebSocketChannel.connect(uri);
@@ -65,6 +66,18 @@ void closeAllWebSocketConnections() {
 class ChatWebSocketService {
   final String chatId;
   final String token;
+  bool _isListening = false;
+  bool _typingSent = false; // true, если «печатает…» уже отправлено
+
+  final _typingController = StreamController<void>.broadcast();
+  final _controller = StreamController<String>.broadcast();
+  
+  String? typingUserId;
+  DateTime? typingTimestamp;
+
+  Stream<void> get typingStream => _typingController.stream;
+  Stream<String> get stream => _controller.stream;
+
 
   late WebSocketChannel channel;
 
@@ -73,9 +86,10 @@ class ChatWebSocketService {
     required this.token,
   }) {
     try {
-      final uri = Uri.parse('$WS_API/ws/v1/chats/$chatId/ws?token=$token');
+      final uri = Uri.parse(buildWsUrl('/ws/v1/chats/$chatId/ws', token: token));
       developer.log('Подключение к WebSocket чата: $uri', name: 'WEBSOCKET');
       channel = WebSocketChannel.connect(uri);
+      _listenToIncomingMessages();
       channel.ready.then((_) {
         developer.log('WebSocket чата подключен успешно', name: 'WEBSOCKET');
       }).catchError((e) {
@@ -105,16 +119,75 @@ class ChatWebSocketService {
 
   /// Печатаю
   void sendTyping() {
-    Map<String, String> data = {'type': 'typing'};
+    if (_typingSent) return;
+    _typingSent = true;
+
+    final payload = jsonEncode({
+      'type': 'typing',
+      // 'event_type': 'typing',
+      // 'chat_id': chatId,
+    });
+
+    channel.sink.add(payload);
+    developer.log('📤 typing отправлен: $payload');
+  }
+
+
+  void _listenToIncomingMessages() {
+    if (_isListening) return;
+    _isListening = true;
+
+    channel.stream.listen((data) {
+      try {
+        _controller.add(data);
+
+        final decoded = jsonDecode(data);
+        final type = decoded['type'];
+
+        if (type == 'user_typing') {
+          typingUserId = decoded['user_id'];
+          typingTimestamp = DateTime.now();
+          _typingController.add(null);
+        }
+
+        // Можно обрабатывать другие типы: new_message, user_joined и т.д.
+
+      } catch (e) {
+        developer.log('Ошибка при обработке входящего сообщения: $e', name: 'WEBSOCKET');
+      }
+    });
+  }
+
+  void sendStopTyping() {
+    if (!_typingSent) return;
+    _typingSent = false;
+
+    final payload = jsonEncode({
+      'type': 'chat_activity',
+        // 'event_type': 'stop_typing',
+        // 'chat_id': chatId,
+    });
+
+    channel.sink.add(payload);
+    developer.log('📤 stop_typing отправлен: $payload');
+  }
+
+  /// Помечаем сообщения в *этом* чате прочитанными
+  /// [upToMsgId] – ID последнего сообщения, которое вы действительно видели.
+  void markRead(String upToMsgId) {
+    final data = {
+      'type'   : 'mark_read',   // ← или 'read' – как указано в вашем бек-энде
+      'chat_id': chatId,
+      'up_to'  : upToMsgId,
+    };
     try {
       channel.sink.add(jsonEncode(data));
-      developer.log('печатаю');
+      developer.log('mark_read $chatId → $upToMsgId', name: 'WEBSOCKET');
     } catch (e) {
-      developer.log('Ошибка печатаю');
+      developer.log('Ошибка mark_read: $e', name: 'WEBSOCKET');
       rethrow;
     }
   }
-
   /// Онлайн
   void sendOnline() {
     Map<String, String> data = {'type': 'user_joined'};
@@ -126,9 +199,6 @@ class ChatWebSocketService {
       rethrow;
     }
   }
-
-  /// Поток входящих сообщений
-  Stream get stream => channel.stream;
 
   /// Закрытие соединения
   void dispose() {
@@ -152,6 +222,7 @@ class AllChatWebSocketService {
 
   static AllChatWebSocketService? _instance;
   static String? _lastToken;
+  
 
   factory AllChatWebSocketService({required String token}) {
     // Если уже есть экземпляр и он не был dispose, возвращаем его
@@ -170,13 +241,14 @@ class AllChatWebSocketService {
 
   void _connect() {
     try {
-      final uri = Uri.parse('$WS_API/ws/v1/chats/activity/ws?token=$token');
+      final uri = Uri.parse(buildWsUrl('/ws/v1/chats/activity/ws', token: token));
       developer.log('Подключение к WebSocket чатам: $uri', name: 'WEBSOCKET');
 
       _channel = WebSocketChannel.connect(uri);
 
       _channel.stream.listen(
         (data) {
+          print("📡 WebSocket INCOMING: $data");
           _controller.add(data);
         },
         onDone: () {
@@ -227,9 +299,8 @@ class AllChatWebSocketService {
   }
 
   void sendTyping() {
-    final data = {'type': 'typing'};
     try {
-      _channel.sink.add(jsonEncode(data));
+      _channel.sink.add(jsonEncode({'type': 'typing'}));
       developer.log('печатаю');
     } catch (e) {
       developer.log('Ошибка печатаю');
@@ -239,9 +310,8 @@ class AllChatWebSocketService {
   }
 
   void sendOnline() {
-    final data = {'type': 'user_joined'};
     try {
-      _channel.sink.add(jsonEncode(data));
+      _channel.sink.add(jsonEncode({'type': 'user_joined'}));
       developer.log('онлайн');
     } catch (e) {
       developer.log('Ошибка онлайн');
@@ -250,6 +320,8 @@ class AllChatWebSocketService {
     }
   }
 
+  bool get isClosed => _isDisposed;
+  
   void dispose() {
     _isDisposed = true;
     _reconnectTimer?.cancel();

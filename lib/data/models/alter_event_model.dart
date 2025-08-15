@@ -7,6 +7,7 @@ class AlterEventModel {
   final String description;
   final String type;
   final String address;
+  final String? city;
   final String? dateStart;
   final String? dateEnd;
   final String timeStart;
@@ -45,6 +46,7 @@ class AlterEventModel {
     required this.description,
     required this.type,
     required this.address,
+    required this.city, 
     required this.dateStart,
     this.dateEnd,
     required this.timeStart,
@@ -78,6 +80,7 @@ class AlterEventModel {
       "is_recurring": isRecurring,
       "category_id": categoryId,
       "update_recurring": updateRecurring,
+      if (city != null) "city": city,
       // photos не включаем сюда напрямую — они пойдут отдельно в FormData
     };
   }

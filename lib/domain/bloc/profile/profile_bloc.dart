@@ -14,21 +14,29 @@ import 'package:acti_mobile/domain/api/auth/auth_api.dart';
 import 'package:acti_mobile/domain/api/events/events_api.dart';
 import 'package:acti_mobile/domain/api/profile/profile_api.dart';
 import 'package:bloc/bloc.dart';
+import 'package:flutter/widgets.dart';
 import 'package:meta/meta.dart';
 import 'package:acti_mobile/domain/services/token_refresh_service.dart';
 import 'package:acti_mobile/domain/websocket/websocket.dart';
+import 'package:acti_mobile/domain/repositories/categories_repository.dart';
+import '../../services/session_service.dart';
+import 'package:geolocator/geolocator.dart' as geolocator;
+import 'package:acti_mobile/domain/api/profile/profile_api.dart';  // для PrivateChatInfo
 
 part 'profile_event.dart';
 part 'profile_state.dart';
 
 class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   final storage = SecureStorageService();
-
+  
   int _eventOffset = 0;
   int _visitedEventOffset = 0;
   final int _pageLimit = 10;
+  final ProfileApi profileApi;
 
-  ProfileBloc() : super(ProfileInitial()) {
+  ProfileBloc({required this.profileApi}) : super(ProfileInitial()) {
+
+    
     on<InitializeMapEvent>((event, emit) async {
       try {
         final events = await EventsApi()
@@ -40,6 +48,20 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
         emit(InitializeMapErrorState());
       }
     });
+
+    on<ProfileCreatePrivateChatEvent>((event, emit) async {
+      debugPrint('🔔 [ProfileBloc] ProfileCreatePrivateChatEvent for userId=${event.userId}');
+      try {
+        final PrivateChatInfo chatInfo = await profileApi.createOrGetPrivateChat(event.userId);
+        debugPrint('✅ [ProfileBloc] createOrGetPrivateChat returned chatId=${chatInfo.chatId}');
+        emit(ProfileChatCreatedState(chatInfo: chatInfo));
+      } catch (e, st) {
+        debugPrint('❌ [ProfileBloc] createOrGetPrivateChat ERROR: $e\n$st');
+        emit(ProfileGotPublicUserErrorState(message: e.toString()));
+      }
+    });
+
+
     on<SearchEventsOnMapEvent>((event, emit) async {
       try {
         final events = await EventsApi().searchEventsOnMap(
@@ -63,7 +85,29 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
           } else {
             final storage = SecureStorageService();
             storage.setUserVerified(profile.isEmailVerified);
-            final users = await ProfileApi().getSimiliarUsers();
+            final allCats = profile.categories ?? [];
+            // final bool isAllSelected = allCats.length >= CategoriesRepository().total;
+            final totalCats = CategoriesRepository().total;
+
+            // «Выбрано всё»  ➜  когда выбран КАЖДЫЙ интерес и всего их хотя бы 3
+            const minCategoriesForHint = 3;
+            final bool isAllSelected = totalCats > 0 &&
+                                       allCats.length == totalCats &&
+                                       totalCats >= minCategoriesForHint;
+            
+            final position = await geolocator.Geolocator.getCurrentPosition();
+            final users = await ProfileApi().getSimiliarUsers(
+              categoryIds: isAllSelected
+                  ? null                                 // ← пусть сервер покажет «всех»
+                  : allCats.map((e) => e.id).toList(), 
+              latitude: position.latitude,
+              longitude: position.longitude,
+              city: profile.city ?? '', // ← иначе фильтруем
+            );
+            // final users = await ProfileApi().getSimiliarUsers(
+            //   categoryIds: isAllSelected ? null
+            //                              : allCats.map((e) => e.id).toList(), 
+            // );
             if (users != null) {
               emit(ProfileGotState(
                   profileModel: profile, similiarUsersModel: users));
@@ -76,7 +120,26 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     });
     on<ProfileGetSimiliarUsersEvent>((event, emit) async {
       try {
-        final users = await ProfileApi().getSimiliarUsers();
+        final profile = await ProfileApi().getProfile();
+
+        if (profile == null) {
+          emit(ProfileGotSimiliarUsersErrorState());
+          return;
+        }
+
+        final position = await geolocator.Geolocator.getCurrentPosition();
+        final categoryIds = profile.categories?.map((e) => e.id).toList() ?? [];
+        final city = profile.city ?? '';
+        final lat = position.latitude;
+        final lon = position.longitude;
+
+        final users = await ProfileApi().getSimiliarUsers(
+          categoryIds: categoryIds,
+          latitude: lat,
+          longitude: lon,
+          city: city,
+        );
+
         if (users != null) {
           emit(ProfileGotSimiliarUsersState(similiarUsersModel: users));
         }
@@ -84,6 +147,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
         emit(ProfileGotSimiliarUsersErrorState());
       }
     });
+
     on<ProfileResendEmailEvent>((event, emit) async {
       try {
         final profile = await ProfileApi().getProfile();
@@ -199,6 +263,12 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     });
     on<ProfileUpdateEvent>((event, emit) async {
       try {
+        final profile = event.profileModel;
+        if (profile == null) {
+          emit(ProfileUpdatedErrorState(errorMessage: 'Профиль не найден'));
+          return;
+        }
+        
         developer.log(
           '=== Начало обновления профиля ===\n'
           'Отправляемые данные:\n'
@@ -215,16 +285,20 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
           name: 'ProfileBloc',
         );
 
-        final postProfile = await ProfileApi().updateProfile(
-          event.profileModel,
+        // final postProfile = await ProfileApi().updateProfile(
+        //   event.profileModel,
+        // );
+        final postProfile = await ProfileApi().updateProfile(profile);
+
+        late final ProfileModel updatedServerProfile;
+
+        postProfile.fold(
+          (l) => emit(ProfileUpdatedErrorState(errorMessage: l)),
+          (r) => updatedServerProfile = r,
         );
 
-        late final ProfileModel profile;
-
-        postProfile.fold((l) => emit(ProfileUpdatedErrorState(errorMessage: l)),
-            (r) => profile = r);
-
         if (postProfile.isRight()) {
+          
           developer.log(
             '=== Ответ сервера на обновление профиля ===\n'
             'Статус: Успешно\n'
@@ -268,8 +342,27 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
 
           // Получаем обновленные данные профиля
           final updatedProfile = await ProfileApi().getProfile();
+          if (updatedProfile == null) {
+            emit(ProfileUpdatedErrorState(errorMessage: 'Ошибка получения профиля'));
+            return;
+          }
           // Получаем обновленный список похожих пользователей
-          final similarUsers = await ProfileApi().getSimiliarUsers();
+          final categoryIds = updatedProfile.categories?.map((e) => e.id).toList() ?? [];
+          final city = updatedProfile.city ?? '';
+          final position = await geolocator.Geolocator.getCurrentPosition();
+
+
+          final similarUsers = await ProfileApi().getSimiliarUsers(
+            categoryIds: categoryIds,
+            latitude: position.latitude,
+            longitude: position.longitude,
+            city: city,
+          );
+
+          if (similarUsers == null) {
+            emit(ProfileUpdatedErrorState(errorMessage: 'Ошибка загрузки похожих пользователей'));
+            return;
+          }
 
           if (updatedProfile != null && similarUsers != null) {
             developer.log(
@@ -396,19 +489,44 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
 
     on<ProfileLogoutEvent>((event, emit) async {
       try {
-        final isLogout = await AuthApi().authLogout();
-        if (isLogout) {
-          // Закрываем все WebSocket соединения
-          closeAllWebSocketConnections();
-          
-          await storage.deleteAll();
-          TokenRefreshService().stop();
-          emit(ProfileLogoutState());
-        }
-      } catch (e) {
-        emit(ProfileLogoutErrorState());
+        await AuthApi().authLogout();
+        await SessionService.clearUserData(event.context);
+        emit(ProfileLogoutState());
+      } catch (e, stackTrace) {
+        developer.log(
+          '[ProfileLogoutEvent] Ошибка выхода',
+          error: e,
+          stackTrace: stackTrace,
+          name: 'ProfileBloc',
+        );
+        emit(ProfileLogoutErrorState(message: e.toString()));
       }
     });
+
+    // on<ProfileLogoutEvent>((event, emit) async {
+    //   try {
+    //     await AuthApi().authLogout();
+    //     await SessionService.clearUserData(event.context);
+    //     emit(ProfileLogoutState());
+    //     // final isLogout = await AuthApi().authLogout();
+    //     // if (isLogout) {
+    //     //   // Закрываем все WebSocket соединения
+    //     //   closeAllWebSocketConnections();
+          
+    //     //   await storage.deleteAll();
+    //     //   TokenRefreshService().stop();
+    //     //   emit(ProfileLogoutState());
+    //     // }
+    //   } catch (e, stackTrace) {
+    //     developer.log(
+    //       '[ProfileLogoutEvent] Ошибка при выходе: $e',
+    //       name: 'ProfileBloc',
+    //       stackTrace: stackTrace,
+    //       error: e,
+    //     );
+    //     emit(ProfileLogoutErrorState());
+    //   }
+    // });
 
     on<ProfileDeleteEvent>((event, emit) async {
       try {
@@ -440,8 +558,14 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
 
     on<ProfileRecommendUsersEvent>((event, emit) async {
       try {
+        final detail = await EventsApi().getProfileEvent(event.eventId);
+
         final recommendatedUsersModel =
-            await EventsApi().getProfileRecommendedUsers(event.eventId);
+       await EventsApi().getProfileRecommendedUsers(
+         event.eventId,
+         categoryId: detail?.category?.id,
+         includeCreatorFriend: true,
+       );
         if (recommendatedUsersModel != null) {
           emit(ProfileRecommentedUsersState(
               recommendatedUsersModel: recommendatedUsersModel));

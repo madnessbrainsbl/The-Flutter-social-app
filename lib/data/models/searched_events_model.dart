@@ -37,6 +37,6 @@ class SearchedEventsModel {
         "total": total,
         "limit": limit,
         "offset": offset,
-        "events": List<dynamic>.from(events.map((x) => x.toJson())),
+        "events": events.map((x) => x.toJson()).toList(),
       };
 }

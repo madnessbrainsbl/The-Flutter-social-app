@@ -12,6 +12,8 @@ import 'package:acti_mobile/presentation/widgets/loader_widget.dart';
 import 'package:acti_mobile/presentation/widgets/tab_bar_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:acti_mobile/configs/globals.dart';
+
 
 class MyEventsScreen extends StatefulWidget {
   const MyEventsScreen({super.key});
@@ -43,6 +45,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
   @override
   void initState() {
     print('MyEventsScreen initState'); // Отладочная информация
+    isMyEventsScreenOpen = true; // Экран открыт
     _controller = TextEditingController();
     _controller.addListener(() {
       setState(() {});
@@ -57,6 +60,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
 
   @override
   void dispose() {
+    isMyEventsScreenOpen = false; // Экран закрыт
     _controller.dispose();
     _scrollControllerMy.dispose();
     _scrollControllerVisited.dispose();
@@ -278,7 +282,35 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
     );
   }
 
+  Widget buildEmailNotVerifiedStub() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 80, left: 24, right: 24),
+        child: Column(
+          children: [
+            Icon(Icons.mail_outline, size: 64, color: Colors.grey),
+            const SizedBox(height: 24),
+            const Text(
+              'Подтвердите почту,\nчтобы участвовать и создавать события',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
+                color: Colors.grey,
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget buildMyEvents(String query) {
+    if (!isVerified) {
+      return buildEmailNotVerifiedStub();
+    }
+
     if (profileEventModels == null || profileEventModels!.events.isEmpty) {
       return Center(
         child: Column(
@@ -331,14 +363,14 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
 
     return Column(
       children: [
-        ...activeEvents.map((event) => MyCardEventWidget(
+        ...(activeEvents).map((event) => MyCardEventWidget(
               isCompletedEvent: false,
               isPublicUser: false,
               organizedEvent: event,
             )),
         if (hasCompleted && completedEvents.isNotEmpty) ...[
           DashedLineWithText(),
-          ...completedEvents.map((event) => MyCardEventWidget(
+          ...(completedEvents).map((event) => MyCardEventWidget(
                 isCompletedEvent: true,
                 isPublicUser: false,
                 organizedEvent: event,
@@ -348,7 +380,81 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
     );
   }
 
+  // Widget buildMyEvents(String query) {
+  //   if (profileEventModels == null || profileEventModels!.events.isEmpty) {
+  //     return Center(
+  //       child: Column(
+  //         children: [
+  //           const SizedBox(height: 100),
+  //           const Text(
+  //             'У вас нет ивентов',
+  //             style: TextStyle(
+  //                 fontSize: 18,
+  //                 fontWeight: FontWeight.w500,
+  //                 color: Colors.grey),
+  //           ),
+  //           const SizedBox(height: 24),
+  //           ElevatedButton(
+  //             onPressed: () {
+  //               if (!mounted) return;
+  //               initialize();
+  //             },
+  //             style: ElevatedButton.styleFrom(
+  //               backgroundColor: Color(0xFF4293EF),
+  //               shape: RoundedRectangleBorder(
+  //                   borderRadius: BorderRadius.circular(30)),
+  //               padding:
+  //                   const EdgeInsets.symmetric(vertical: 14, horizontal: 32),
+  //             ),
+  //             child: const Text(
+  //               'Обновить',
+  //               style: TextStyle(
+  //                   fontSize: 16,
+  //                   color: Colors.white,
+  //                   fontWeight: FontWeight.w500),
+  //             ),
+  //           ),
+  //         ],
+  //       ),
+  //     );
+  //   }
+
+  //   final activeEvents = profileEventModels!.events.where((event) =>
+  //       event.status != 'completed' &&
+  //       event.status != 'canceled' &&
+  //       event.status != 'rejected' &&
+  //       event.title.toLowerCase().contains(query));
+
+  //   final completedEvents = profileEventModels!.events.where((event) =>
+  //       (event.status == 'completed' ||
+  //           event.status == 'canceled' ||
+  //           event.status == 'rejected') &&
+  //       event.title.toLowerCase().contains(query));
+
+  //   return Column(
+  //     children: [
+  //       ...(activeEvents ?? []).map((event) => MyCardEventWidget(
+  //             isCompletedEvent: false,
+  //             isPublicUser: false,
+  //             organizedEvent: event,
+  //           )),
+  //       if (hasCompleted && completedEvents.isNotEmpty) ...[
+  //         DashedLineWithText(),
+  //         ...(completedEvents ?? []).map((event) => MyCardEventWidget(
+  //               isCompletedEvent: true,
+  //               isPublicUser: false,
+  //               organizedEvent: event,
+  //             )),
+  //       ]
+  //     ],
+  //   );
+  // }
+
   Widget buildVisitedEvents(String query) {
+    if (!isVerified) {
+      return buildEmailNotVerifiedStub();
+    }
+
     if (profileVisitedEventModels == null ||
         profileVisitedEventModels!.events.isEmpty) {
       return Center(
@@ -374,14 +480,14 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
 
     return Column(
       children: [
-        ...activeEvents.map((event) => MyCardEventWidget(
+        ...(activeEvents ?? []).map((event) => MyCardEventWidget(
               isCompletedEvent: false,
               isPublicUser: true,
               organizedEvent: event,
             )),
         if (hasCompletedVisited && completedEvents.isNotEmpty) ...[
           DashedLineWithText(),
-          ...completedEvents.map((event) => MyCardEventWidget(
+          ...(completedEvents ?? []).map((event) => MyCardEventWidget(
                 isCompletedEvent: true,
                 isPublicUser: true,
                 organizedEvent: event,

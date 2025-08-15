@@ -126,8 +126,8 @@ class _EventsSelectScreenState extends State<EventsSelectScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // SizedBox(
-                //   height: height * 0.5,
+                SizedBox(height: height * 0.03),
+
                 GridView.count(
                   shrinkWrap: true,
                   // physics: NeverScrollableScrollPhysics(),
@@ -164,14 +164,17 @@ class _EventsSelectScreenState extends State<EventsSelectScreen> {
                               EdgeInsets.symmetric(horizontal: width * 0.025),
                           child: Row(
                             children: [
-                              Image.network(
-                                event.iconPath,
-                                width: width * 0.045,
-                                height: width * 0.045,
-                                // width: _getFontSize(context, 11, 13, 18),
-                                // height: _getFontSize(context, 11, 13, 18),
-                                color: isSelected ? Colors.white : null,
-                              ),
+                              if (event.iconPath != null)
+                                Image.network(
+                                  event.iconPath!,
+                                  width: width * 0.045,
+                                  height: width * 0.045,
+                                  // width: _getFontSize(context, 11, 13, 18),
+                                  // height: _getFontSize(context, 11, 13, 18),
+                                  color: isSelected ? Colors.white : null,
+                                ),
+                              if (event.iconPath == null)
+                                const Icon(Icons.image_not_supported, size: 18, color: Colors.grey),
                               SizedBox(width: width * 0.012),
                               Expanded(
                                 child: Text(

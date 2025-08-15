@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import 'package:acti_mobile/data/models/profile_event_model.dart';
+import 'package:flutter/foundation.dart';
 
 PublicUserModel welcomeFromJson(String str) => PublicUserModel.fromJson(json.decode(str));
 
@@ -49,25 +50,71 @@ class PublicUserModel {
         required this.rating,
     });
 
-    factory PublicUserModel.fromJson(Map<String, dynamic> json) => PublicUserModel(
-        name: json["name"],
-        isBlockedByUser: json["is_blocked_by_user"],
-        surname: json["surname"],
-        email: json["email"],
-        city: json["city"],
-        chatId: json["chat_id"],
-        bio: json["bio"],
-        isOrganization: json["is_organization"],
-        photoUrl: json["photo_url"],
-        status: json["status"],
-        categories: List<Category>.from(json["categories"].map((x) => Category.fromJson(x))),
-        organizedEvents: json["organized_events"]!=null?
-         List<OrganizedEventModel>.from(json["organized_events"].map((x) => OrganizedEventModel.fromJson(x))):[],
-        reviews: List<Review>.from(json["reviews"].map((x) => Review.fromJson(x))),
-        hideMyEvents: json["hide_my_events"],
-        hideAttendedEvents: json["hide_attended_events"], userId: json['user_id'],
-        rating: json["rating"]?.toDouble(),
-    );
+    
+    PublicUserModel copyWith({
+      String? chatId,
+      bool? isBlockedByUser,
+      double? rating,
+      List<Category>? categories,
+      // добавьте здесь другие поля, если нужно
+    }) {
+      return PublicUserModel(
+        userId: this.userId,
+        name: this.name,
+        surname: this.surname,
+        email: this.email,
+        city: this.city,
+        bio: this.bio,
+        isOrganization: this.isOrganization,
+        photoUrl: this.photoUrl,
+        status: this.status,
+        categories: categories ?? this.categories,
+        organizedEvents: this.organizedEvents,
+        reviews: this.reviews,
+        hideMyEvents: this.hideMyEvents,
+        hideAttendedEvents: this.hideAttendedEvents,
+        rating: rating ?? this.rating,
+        isBlockedByUser: isBlockedByUser ?? this.isBlockedByUser,
+        chatId: chatId ?? this.chatId,
+      );
+    }
+
+    factory PublicUserModel.fromJson(Map<String, dynamic> json) {
+  // 1) Логируем весь входящий json
+  debugPrint('❯❯❯ [PublicUserModel.fromJson] json = $json');
+
+  return PublicUserModel(
+    name: json["name"],
+    isBlockedByUser: (json['is_blocked_by_user'] as bool?) ?? false,
+    surname: json["surname"],
+    email: json["email"],
+    city: json["city"],
+    chatId: (json["chat_id"] as String?) ?? '',
+    bio: json["bio"],
+    isOrganization: (json["is_organization"] as bool?) ?? false,
+    photoUrl: json["photo_url"],
+    status: json["status"],
+    categories: json["categories"] != null
+        ? List<Category>.from(json["categories"]
+            .map((x) => Category.fromJson(x)))
+        : <Category>[],
+    organizedEvents: json["organized_events"] != null
+        ? List<OrganizedEventModel>.from(
+            json["organized_events"]
+                .map((x) => OrganizedEventModel.fromJson(x)))
+        : <OrganizedEventModel>[],
+    reviews: json["reviews"] != null
+        ? List<Review>.from(
+            json["reviews"].map((x) => Review.fromJson(x)))
+        : <Review>[],
+    hideMyEvents: (json["hide_my_events"] as bool?) ?? false,
+    hideAttendedEvents:
+        (json["hide_attended_events"] as bool?) ?? false,
+    userId: json['user_id'],
+    rating: json["rating"]?.toDouble(),
+  );
+}
+
 
     Map<String, dynamic> toJson() => {
         "name": name,
@@ -89,24 +136,36 @@ class Category {
     String id;
     String name;
     String iconPath;
+    String? type;
 
     Category({
         required this.id,
         required this.name,
         required this.iconPath,
+        this.type,
     });
 
     factory Category.fromJson(Map<String, dynamic> json) => Category(
         id: json["id"],
         name: json["name"],
         iconPath: json["icon_path"],
+        type: json["type"],
     );
 
     Map<String, dynamic> toJson() => {
         "id": id,
         "name": name,
         "icon_path": iconPath,
+        "type": type,
     };
+}
+
+
+class ChatInfo {
+  final String chatId;
+  ChatInfo({ required this.chatId });
+  factory ChatInfo.fromJson(Map<String,dynamic> json) =>
+    ChatInfo(chatId: json['id'] as String);
 }
 
 class Creator {

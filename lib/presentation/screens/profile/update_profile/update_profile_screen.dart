@@ -18,12 +18,16 @@ import 'package:acti_mobile/presentation/widgets/build_interest_chip.dart';
 import 'package:acti_mobile/presentation/widgets/loader_widget.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:acti_mobile/presentation/widgets/resend_email_button.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:toastification/toastification.dart';
 import 'package:acti_mobile/domain/bloc/auth/auth_bloc.dart';
 import 'package:acti_mobile/presentation/screens/profile/profile_menu/profile_menu_screen.dart';
+import 'package:acti_mobile/configs/storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 
 class UpdateProfileScreen extends StatefulWidget {
   final ProfileModel profileModel;
@@ -45,6 +49,7 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
   late TextEditingController bioController;
   late TextEditingController emailController;
   bool isLoading = false;
+  bool profileLoaded = false;
   bool isUpdatedPhoto = false;
   XFile? image;
 
@@ -132,10 +137,14 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
         }
       },
       child: BlocListener<ProfileBloc, ProfileState>(
-        listener: (context, state) {
+        listener: (context, state) async {
           if (state is ProfileUpdatedState) {
+            final storage = SecureStorageService();
+            await storage.setUserVerified(true);
+
             setState(() {
               isLoading = false;
+              profileLoaded = true;
             });
             toastification.show(
               context: context,
@@ -241,7 +250,7 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                       Padding(
                         padding: const EdgeInsets.only(right: 20),
                         child: IconButton(
-                          onPressed: () {
+                          onPressed: () async {
                             if (selectedCategories.isEmpty) {
                               toastification.show(
                                 context: context,
@@ -257,6 +266,13 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                               setState(() {
                                 isLoading = true;
                               });
+                              
+                              if ((widget.profileModel.email ?? '').trim().toLowerCase() !=
+                                emailController.text.trim().toLowerCase()) {
+                                final prefs = await SharedPreferences.getInstance();
+                                await prefs.setBool('email_banner_dismissed', false);
+                              }
+
                               context.read<ProfileBloc>().add(
                                   ProfileUpdateEvent(
                                       profileModel: ProfileModel(
@@ -281,7 +297,8 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                                           notificationsEnabled: widget
                                               .profileModel
                                               .notificationsEnabled,
-                                          categories: selectedCategories)));
+                                          categories: selectedCategories,
+                                          rating: widget.profileModel.rating,)));
                             } else {
                               // Проверяем каждое поле и показываем соответствующие сообщения
                               if (nameController.text.trim().isEmpty) {
@@ -680,31 +697,73 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                                     controller: emailController,
                                     text: 'E-mail',
                                     validator: (val) {
-                                      if (val!.isEmpty) {
-                                        return 'Заполните e-mail';
+                                      if (val != null && val.isNotEmpty) {
+                                        final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+');
+                                        if (!emailRegex.hasMatch(val)) {
+                                          return 'Некорректный e-mail';
+                                        }
                                       }
-                                      return null;
+                                      return null; // поле необязательное
                                     },
                                   ),
                                   Padding(
                                     padding: const EdgeInsets.all(8.0),
-                                    child: widget.profileModel.isEmailVerified
-                                        ? Text(
-                                            'Почта подтверждена ',
-                                            style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                color: Colors.green,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w400),
-                                          )
-                                        : Text(
-                                            'Почта не подтверждена ',
-                                            style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                color: Colors.red,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w400),
-                                          ),
+                                    child: (widget.profileModel.isEmailVerified == true)
+    ? const Text(
+        'Почта подтверждена',
+        style: TextStyle(
+            fontFamily: 'Inter',
+            color: Colors.green,
+            fontSize: 13,
+            fontWeight: FontWeight.w400),
+      )
+    : Row(
+        children: const [
+          Text(
+            'Почта не подтверждена',
+            style: TextStyle(
+                fontFamily: 'Inter',
+                color: Colors.red,
+                fontSize: 11,
+                fontWeight: FontWeight.w400),
+          ),
+          SizedBox(width: 8),
+        ],
+      ),
+
+    // Wrap(
+    //     spacing: 12,        // горизонтальный зазор между элементами
+    //     runSpacing: 4,      // вертикальный зазор, если будет перенос
+    //     crossAxisAlignment: WrapCrossAlignment.center,
+    //     children: const [
+    //       Text(
+    //         'Почта не подтверждена',
+    //         style: TextStyle(
+    //           fontFamily: 'Inter',
+    //           color: Colors.red,
+    //           fontSize: 13,
+    //           fontWeight: FontWeight.w400,
+    //           ),
+    //       ),
+    //       ResendEmailButton(),
+    //     ],
+    //   ),
+    // Row(
+    //     crossAxisAlignment: CrossAxisAlignment.center,
+    //     children: const [
+    //       Text(
+    //         'Почта не подтверждена',
+    //         overflow: TextOverflow.ellipsis,   // при нехватке места ставит «…»
+    //         style: TextStyle(
+    //             fontFamily: 'Inter',
+    //             color: Colors.red,
+    //             fontSize: 13,
+    //             fontWeight: FontWeight.w400),
+    //       ),
+    //       SizedBox(width: 12),
+    //       ResendEmailButton(),
+    //     ],
+    //   ),
                                   ),
                                   SizedBox(height: 16),
                                   Text(

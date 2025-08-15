@@ -325,6 +325,31 @@ class _OptimizedSpeechBubblePainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
+
+class SimpleBluePoint extends StatelessWidget {
+  const SimpleBluePoint({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(
+        color: Colors.blueAccent,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black26,
+            blurRadius: 4,
+            offset: Offset(0, 2),
+          )
+        ],
+      ),
+    );
+  }
+}
+
+
 // Оптимизированная версия CategoryMarker с предзагруженным изображением
 class OptimizedCategoryMarker extends StatelessWidget {
   final Uint8List? preloadedImage;

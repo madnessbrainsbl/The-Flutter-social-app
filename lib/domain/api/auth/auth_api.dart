@@ -9,6 +9,26 @@ import 'package:flutter/foundation.dart';
 class AuthApi {
   final storage = SecureStorageService();
 
+  bool isJwtExpired(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return true;               // битый JWT
+
+      final payload     = parts[1];
+      final normalized  = base64Url.normalize(payload);
+      final decodedJson = utf8.decode(base64Url.decode(normalized));
+      final data        = json.decode(decodedJson) as Map<String, dynamic>;
+
+      if (!data.containsKey('exp')) return true;        // нет exp → считаем протухшим
+
+      final exp = DateTime.fromMillisecondsSinceEpoch((data['exp'] as int) * 1000);
+      // «протух» если текущее время _после_ exp
+      return DateTime.now().isAfter(exp);
+    } catch (_) {
+      return true;                                      // любая ошибка → считаем протухшим
+    }
+  }
+
   Future<TokenModel?> authRefreshToken() async {
     final refreshToken = await storage.getRefreshToken();
     if (refreshToken != null) {
@@ -23,6 +43,7 @@ class AuthApi {
         final resultToken = TokenModel.fromJson(jsonDecode(response.body));
         await storage.writeTokens(
             resultToken.accessToken, resultToken.refreshToken);
+            debugPrint('🔄 TOKENS REFRESHED: new access=${resultToken.accessToken.substring(0, 10)}..., new refresh=${resultToken.refreshToken.substring(0, 10)}...');
         return resultToken;
       } else {
         throw Exception('Error: ${response.body}');

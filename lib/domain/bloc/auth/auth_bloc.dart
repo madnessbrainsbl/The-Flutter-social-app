@@ -21,14 +21,15 @@ import 'package:bloc/bloc.dart';
 import 'package:meta/meta.dart';
 import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
-
+import 'package:get_it/get_it.dart';
+import '../../services/session_service.dart';
 part 'auth_event.dart';
 part 'auth_state.dart';
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthRepository authRepository;
   String? _savedEventId;
-  final storage = SecureStorageService();
+  final storage = GetIt.I<SecureStorageService>();
 
   AuthBloc({required this.authRepository}) : super(ActiInitial()) {
     // AuthBloc() : super(ActiInitial()) {
@@ -38,14 +39,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         final normalizedphone = normalizePhone(event.phone);
         final loginModel = await AuthApi().authLogin(normalizedphone);
 
-        final tokenModel = TokenModel(
-            tokenType: "tokenType",
-            accessToken: "accessToken",
-            refreshToken: "refreshToken");
+        // final tokenModel = TokenModel(
+        //     tokenType: "tokenType",
+        //     accessToken: "accessToken",
+        //     refreshToken: "refreshToken");
 
         if (loginModel != null) {
-          await storage.writeTokens(
-              tokenModel.accessToken, tokenModel.refreshToken);
+          // await storage.writeTokens(
+          //     tokenModel.accessToken, tokenModel.refreshToken);
           emit(AuthReqIdState(loginModel: loginModel, phone: normalizedphone));
         }
       } catch (e) {
@@ -56,18 +57,21 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<ActiAuthStatusEvent>((event, emit) async {
       try {
         final status = await AuthApi().authStatus(event.authReqId);
-        if (status != null && status.status == "authenticated") {
+        if (status != null && status.status == "authenticated" && status.registerToken != null) {
           final tokenModel = await AuthApi()
               .authRegister(status.authReqId, status.registerToken);
           if (tokenModel != null) {
             await storage.writeTokens(
                 tokenModel.accessToken, tokenModel.refreshToken);
+                debugPrint('✅ TOKENS SAVED: access=${tokenModel.accessToken.substring(0, 10)}..., refresh=${tokenModel.refreshToken.substring(0, 10)}...');
             emit(ActiRegisteredState(phone: status.phone));
           }
         } else if (status != null && status.status == "rejected") {
           emit(ActiRejectedState());
         } else if (status != null && status.status == "sms_sent") {
           emit(ActiSmsSentState());
+        } else if (status != null && status.status == "push_sent") {
+          emit(ActiPushSentState());
         }
       } catch (e) {
         emit(AuthReqIdErrorState());
@@ -172,8 +176,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     });
     on<ActiSaveOnbordingEvent>((event, emit) async {
       try {
-        final listId = event.listOnboarding.map((event) => event.id).toList();
-        final isSaved = await OnbordingApi().saveOnbording(listId);
+        // final listId = event.listOnboarding.map((event) => event.id).toList();
+        // final isSaved = await OnbordingApi().saveOnbording(listId);
+        final ids = event.listOnboarding.map((e) => e.id).toList();
+        final isSaved = await OnbordingApi().saveOnbording(ids);
         if (isSaved) {
           print('saved categories');
           emit(ActiSavedOnbordingState());
@@ -227,7 +233,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       try {
         final isDeleted = await AuthApi().authDelete();
         if (isDeleted) {
-          await authRepository.logout(); // Очищаем локальные токены
+          // await authRepository.logout(); // Очищаем локальные токены
+          // emit(AuthAccountDeletedState());
+          await SessionService.clearUserData(event.context);
           emit(AuthAccountDeletedState());
         } else {
           emit(AuthFailure('Не удалось удалить аккаунт.'));

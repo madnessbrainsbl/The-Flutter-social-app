@@ -9,12 +9,12 @@ MapboxReverseModel welcomeFromJson(String str) => MapboxReverseModel.fromJson(js
 String welcomeToJson(MapboxReverseModel data) => json.encode(data.toJson());
 
 class MapboxReverseModel {
-    String type;
+    String? type;
     List<Feature> features;
     String attribution;
 
     MapboxReverseModel({
-        required this.type,
+        this.type,
         required this.features,
         required this.attribution,
     });
@@ -33,13 +33,13 @@ class MapboxReverseModel {
 }
 
 class Feature {
-    String type;
+    String? type;
     String id;
     Geometry geometry;
     Properties properties;
 
     Feature({
-        required this.type,
+        this.type,
         required this.id,
         required this.geometry,
         required this.properties,

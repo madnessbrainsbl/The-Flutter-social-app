@@ -5,7 +5,15 @@ abstract class ProfileEvent {}
 
 class ProfileGetEvent extends ProfileEvent {}
 
-class ProfileGetSimiliarUsersEvent extends ProfileEvent {}
+class ProfileGetSimiliarUsersEvent extends ProfileEvent {
+  final List<String> categoryIds;
+  final String city;
+
+  ProfileGetSimiliarUsersEvent({
+    required this.categoryIds,
+    required this.city,
+  });
+}
 
 class ProfileResendEmailEvent extends ProfileEvent {}
 
@@ -20,6 +28,13 @@ class SearchEventsOnMapEvent extends ProfileEvent {
     this.filters,
   });
 }
+
+class ProfileCreatePrivateChatEvent extends ProfileEvent {
+  final String userId;
+
+  ProfileCreatePrivateChatEvent({required this.userId});
+}
+
 
 class ProfileInviteUserEvent extends ProfileEvent {
   final String userId;
@@ -134,7 +149,10 @@ class ProfileCancelActivityEvent extends ProfileEvent {
       {required this.eventId, required this.isRecurring});
 }
 
-class ProfileLogoutEvent extends ProfileEvent {}
+class ProfileLogoutEvent extends ProfileEvent {
+  final BuildContext context;
+  ProfileLogoutEvent(this.context);
+}
 
 class ProfileDeleteEvent extends ProfileEvent {}
 

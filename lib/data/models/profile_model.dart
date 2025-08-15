@@ -11,58 +11,65 @@ ProfileModel welcomeFromJson(String str) => ProfileModel.fromJson(json.decode(st
 String welcomeToJson(ProfileModel data) => json.encode(data.toJson());
 
 class ProfileModel {
-    String id;
-    String? name;
-    String? surname;
-    String? email;
-    String? city;
-    String? bio;
-    bool isOrganization;
-    String? photoUrl;
-    String status;
-    List<EventOnboarding> categories;
-    bool isEmailVerified;
-    bool isProfileCompleted;
-    bool? hideMyEvents;
-    bool? hideAttendedEvents;
-    bool notificationsEnabled;
+  final String id;
+  final String? name;
+  final String? surname;
+  final String? email;
+  final String? city;
+  final String? bio;
+  final bool isOrganization;
+  final String? photoUrl;           // ← уже nullable
+  final String status;
+  final List<EventOnboarding> categories;
+  final bool isEmailVerified;
+  final bool isProfileCompleted;
+  final bool? hideMyEvents;
+  final bool? hideAttendedEvents;
+  final bool notificationsEnabled;
+  final double rating;              // ← сервер отдаёт 0.0
+
     
 
-    ProfileModel({
-        required this.id,
-        required this.name,
-        required this.hideMyEvents,
-        required this.hideAttendedEvents,
-        required this.surname,
-        required this.email,
-        required this.city,
-        required this.bio,
-        required this.isOrganization,
-        required this.photoUrl,
-        required this.status,
-        required this.categories,
-        required this.isEmailVerified,
-        required this.isProfileCompleted,
-        required this.notificationsEnabled
-    });
+  ProfileModel({
+    required this.id,
+    required this.name,
+    required this.surname,
+    required this.email,
+    required this.city,
+    required this.bio,
+    required this.isOrganization,
+    required this.photoUrl,
+    required this.status,
+    required this.categories,
+    required this.isEmailVerified,
+    required this.isProfileCompleted,
+    required this.notificationsEnabled,
+    required this.hideMyEvents,
+    required this.hideAttendedEvents,
+    required this.rating,
+  });
 
-    factory ProfileModel.fromJson(Map<String, dynamic> json) => ProfileModel(
-        id: json["id"],
-        name: json["name"],
-        surname: json["surname"],
-        hideMyEvents: json["hide_my_events"],
-        hideAttendedEvents: json["hide_attended_events"],
-        email: json["email"],
-        city: json["city"],
-        bio: json["bio"],
-        isOrganization: json["is_organization"],
-        photoUrl: json["photo_url"],
-        status: json["status"],
-        categories: List<EventOnboarding>.from(json["categories"].map((x) => EventOnboarding.fromJson(x))),
-        isEmailVerified: json["is_email_verified"],
-        isProfileCompleted: json["is_profile_completed"],
-        notificationsEnabled: json["notifications_enabled"],
-    );
+
+  factory ProfileModel.fromJson(Map<String, dynamic> j) => ProfileModel(
+        id: j['id'],
+        name: j['name'],
+        surname: j['surname'],
+        email: j['email'],
+        city: j['city'],
+        bio: j['bio'],
+        isOrganization: j['is_organization'] ?? false,
+        photoUrl: j['photo_url'],                 // null ок
+        status: j['status'] ?? 'offline',
+        categories: (j['categories'] as List)
+            .map((e) => EventOnboarding.fromJson(e))
+            .toList(),
+        isEmailVerified: j['is_email_verified'] ?? false,
+        isProfileCompleted: j['is_profile_completed'] ?? false,
+        notificationsEnabled: j['notifications_enabled'] ?? true,
+        hideMyEvents: j['hide_my_events'],
+        hideAttendedEvents: j['hide_attended_events'],
+        rating: (j['rating'] ?? 0).toDouble(),    // ← безопасно
+      );
 
     Map<String, dynamic> toJson() => {
         "id": id,

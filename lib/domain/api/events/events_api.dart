@@ -16,6 +16,7 @@ import 'package:acti_mobile/data/models/event_model.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:dartz/dartz.dart';
+import 'package:http_parser/http_parser.dart';
 
 class EventsApi {
   Dio dio = Dio();
@@ -69,11 +70,27 @@ class EventsApi {
   }
 
   Future<RecommendatedUsersModel?> getProfileRecommendedUsers(
-      String eventId) async {
+      String eventId, {
+      String? categoryId,
+      String? city,
+      double? lat,
+      double? lon,
+      bool includeCreatorFriend = true,
+  }) async {
     final accessToken = await storage.getAccessToken();
+
+    final qp = <String, String>{
+    //  'include_creator_friend': includeCreatorFriend.toString(),
+     if (categoryId != null) 'category_id': categoryId,
+     if (city != null)       'city': city,
+     if (lat != null)        'lat':  lat.toString(),
+     if (lon != null)        'lon':  lon.toString(),
+     'include_creator_friend': includeCreatorFriend.toString(),
+   };
     if (accessToken != null) {
       final response = await http.get(
-        Uri.parse('$API/api/v1/events/$eventId/recommendations'),
+        Uri.parse('$API/api/v1/events/$eventId/recommendations')
+            .replace(queryParameters: qp),
         headers: {
           "Content-Type": "application/json",
           'Authorization': 'Bearer $accessToken'
@@ -250,6 +267,7 @@ class EventsApi {
         }
       }
 
+      queryParameters.removeWhere((key, value) => value == null);
       queryParameters
           .removeWhere((key, value) => value == null || value == 'null');
 
@@ -575,6 +593,7 @@ class EventsApi {
     bool? is_organization,
     int offset = 0,
     int limit = 20,
+    
   }) async {
     final accessToken = await storage.getAccessToken();
     if (accessToken != null) {
@@ -586,13 +605,13 @@ class EventsApi {
         'longitude': longitude.toString(),
         'limit': limit.toString(),
         'offset': offset.toString(),
-        'radius': type == 'online' ? null : radius?.toString(),
+        // 'radius': type == 'online' ? null : radius?.toString(),
         'address': address,
         'date_from': date_from,
         'date_to': date_to,
         'time_from': time_from,
         'time_to': time_to,
-        'type': type,
+        if (type != null) 'type': type,
         'price_min': price_min?.toString(),
         'price_max': price_max?.toString(),
         'duration_min': duration_min?.toString(),
@@ -602,7 +621,13 @@ class EventsApi {
         'search_query': search_query,
         'is_organization': is_organization?.toString(),
       };
+      
+      // ✅ Добавь это отдельно после Map:
+      if (type != 'online' && radius != null) {
+        queryParameters['radius'] = radius.toString();
+      }
 
+      queryParameters.removeWhere((key, value) => value == null);
       // Удаляем параметры, которые равны null или строке 'null'
       queryParameters
           .removeWhere((key, value) => value == null || value == 'null');

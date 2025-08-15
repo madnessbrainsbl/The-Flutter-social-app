@@ -126,23 +126,27 @@ class Category {
     String id;
     String name;
     String iconPath;
+    String? type;
 
     Category({
         required this.id,
         required this.name,
         required this.iconPath,
+        this.type,
     });
 
     factory Category.fromJson(Map<String, dynamic> json) => Category(
         id: json["id"],
         name: json["name"],
         iconPath: json["icon_path"],
+        type: json["type"]
     );
 
     Map<String, dynamic> toJson() => {
         "id": id,
         "name": name,
         "icon_path": iconPath,
+        "type": type,
     };
 }
 

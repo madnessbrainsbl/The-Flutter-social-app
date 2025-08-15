@@ -14,12 +14,16 @@ import 'package:flutter/material.dart';
 import 'dart:developer' as developer;
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
-
+import 'package:acti_mobile/domain/repositories/categories_repository.dart';
+import 'package:get_it/get_it.dart';
+import 'package:acti_mobile/presentation/screens/main/guest_main_screen.dart';
 import '../../../domain/websocket/websocket.dart';
-import 'package:acti_mobile/domain/services/token_refresh_service.dart';
+import 'package:acti_mobile/domain/services/token_refresh_service.dart';  
 
 class InitialScreen extends StatefulWidget {
-  const InitialScreen({super.key});
+  final bool isFromGuest;
+
+  const InitialScreen({super.key, this.isFromGuest = false});
 
   @override
   State<InitialScreen> createState() => _InitialScreenState();
@@ -128,22 +132,31 @@ class _InitialScreenState extends State<InitialScreen> {
     initialize();
   }
 
-  initialize() async {
-    final storage = SecureStorageService();
-    // Запуск автообновления токена (на случай, если main не вызвал повторно)
+  Future<void> initialize() async {
+    print('STEP A'); 
+    await CategoriesRepository().init();
+    
+    final storage = GetIt.I<SecureStorageService>();
+    // Запуск автообновления токена
     await TokenRefreshService().start();
     try {
-      // Запрашиваем разрешение на геолокацию
+      print('STEP B');
       await _requestLocationPermission();
 
+      debugPrint('🌀 APP START: access=${(await storage.getAccessToken())?.substring(0,10)} '
+               'refresh=${(await storage.getRefreshToken())?.substring(0,10)} '
+               'verified=${await storage.isUserVerified()}');
+
+      print('STEP C');
       final accessToken = await storage.getAccessToken();
-      final refreshToken = await storage.getRefreshToken();
+
       if (accessToken != null) {
         await connectToOnlineStatus(accessToken).catchError((e) {
           developer.log('Ошибка при подключении к WebSocket: $e',
               name: 'INITIAL_SCREEN');
         });
         profile = await ProfileApi().getProfile();
+        debugPrint('👤 profile is ${profile == null ? "NULL" : "NOT NULL"}');
       }
 
       if (!mounted) return;
@@ -153,8 +166,8 @@ class _InitialScreenState extends State<InitialScreen> {
       if (!mounted) return;
 
       if (profile != null) {
-        storage.setUserId(profile!.id);
-        storage.setUserVerified(profile!.isEmailVerified);
+        await storage.setUserId(profile!.id);
+        await storage.setUserVerified(profile!.isEmailVerified);
         if (profile!.categories.isNotEmpty) {
           Navigator.pushAndRemoveUntil(
             context,
@@ -171,24 +184,77 @@ class _InitialScreenState extends State<InitialScreen> {
         await NotificationService().initNotification();
         await FirebaseApi().setupInteractedMessage();
       } else {
+        if (widget.isFromGuest) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => const SelectInputScreen()),
+          );
+          return;
+        }
+
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const GuestMainScreen()),
+        );
+      }
+    } catch (e, st) {
+      /// детальный лог с трассировкой
+      developer.log(
+        'Ошибка инициализации: $e',
+        name: 'INITIAL_SCREEN',
+        error: e,
+        stackTrace: st,
+      );
+
+
+      // ─── решаем, нужно ли чистить токены ───
+      bool needClean = false;
+      final msg = e.toString().toLowerCase();
+      
+      // 1) если исключение содержит поле/геттер response.statusCode (например, DioException)
+      try {
+        final dynamic resp = (e as dynamic).response;
+        if (resp != null && resp.statusCode is int) {
+          final code = resp.statusCode as int;
+          needClean = code == 401 || code == 403;
+        }
+      } catch (_) {/* игнорируем */ }
+      
+      // 2) текстовые эвристики — на случай обычной Exception/FormatException
+      if (needClean) {
+        needClean = msg.contains('401') ||
+                    msg.contains('403') ||
+                    msg.contains('invalid token') ||
+                    msg.contains('unauthorized') ||
+                    msg.contains('not authenticated') ||
+                    (msg.contains('token') && msg.contains('not enough segments'));
+      }
+
+      if (needClean) {
+        debugPrint('🗑 DELETE TOKENS (auth error)');
         await storage.deleteAll();
-        Navigator.push(
+      
+        if (!mounted) return;
+        // при реальной проблеме авторизации ведём на ввод телефона
+        Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => SelectInputScreen()),
         );
+        return;
+      // debugPrint('🗑 DELETE ALL TOKENS called!');
+      // await storage.deleteAll();
+      // Navigator.push(
+      //   context,
+      //   MaterialPageRoute(builder: (_) {
+      //     debugPrint('👉 Переход на OnboardingsScreen с профилем: ${profile!.toJson()}');
+      //     return const OnboardingsScreen();
+      //   }),
+      // );
       }
-    } catch (e) {
-      developer.log('Ошибка инициализации: $e', name: 'INITIAL_SCREEN');
-      if (!mounted) return;
-
-      await storage.deleteAll();
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => SelectInputScreen()),
-      );
     }
-  }
 
+    debugPrint('⚠️  Ошибка не авторизационная – остаёмся в приложении');
+  }
   @override
   Widget build(BuildContext context) {
     return Scaffold(

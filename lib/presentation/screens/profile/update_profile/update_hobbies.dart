@@ -114,12 +114,15 @@ class _UpdateHobbiesScreenState extends State<UpdateHobbiesScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Row(
                           children: [
-                            Image.network(
-                              event.iconPath,
-                              width: 18,
-                              height: 18,
-                              color: isSelected ? Colors.white : null,
-                            ),
+                            if (event.iconPath != null)    
+                              Image.network(
+                                event.iconPath!,
+                                width: 18,
+                                height: 18,
+                                color: isSelected ? Colors.white : null,
+                              )
+                            else
+                              const Icon(Icons.image_not_supported, size: 18, color: Colors.grey),
                             SizedBox(width: 5),
                             Expanded(
                               child: Text(
@@ -165,8 +168,11 @@ class _UpdateHobbiesScreenState extends State<UpdateHobbiesScreen> {
                             setState(() {
                               isLoading = true;
                             });
-                            context.read<AuthBloc>().add(ActiSaveOnbordingEvent(
-                                listOnboarding: listOnboarding));
+                            // context.read<AuthBloc>().add(ActiSaveOnbordingEvent(
+                            //     listOnboarding: listOnboarding));
+                            context.read<AuthBloc>().add(
+                              ActiSaveOnbordingEvent(listOnboarding: listOnboarding),
+                            );
                           },
                   ),
                 ],

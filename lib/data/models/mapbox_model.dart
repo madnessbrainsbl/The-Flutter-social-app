@@ -7,13 +7,13 @@ import 'dart:convert';
 MapBoxModel welcomeFromJson(String str) => MapBoxModel.fromJson(json.decode(str));
 
 class MapBoxModel {
-    String type;
+    String? type;
     List<String> query;
     List<Feature> features;
     String attribution;
 
     MapBoxModel({
-        required this.type,
+        this.type,
         required this.query,
         required this.features,
         required this.attribution,
@@ -48,7 +48,7 @@ class Feature {
 
     Feature({
         required this.id,
-        required this.type,
+        this.type,
         required this.placeType,
         required this.relevance,
         required this.properties,

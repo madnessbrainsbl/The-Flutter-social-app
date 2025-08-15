@@ -40,17 +40,17 @@ class EventsListScreen extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             0,
-            20,
+            80,
             0,
-            70,
+            100,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Center(
                 child: Image.asset(
-                  'assets/images/onboard_card.png',
-                  width: width * 0.95,
+                  'assets/images/onboard_card_basket.png',
+                  width: width * 0.82,
                 ),
               ),
               // SizedBox(height: height * 0.03),
@@ -79,9 +79,9 @@ class EventsListScreen extends StatelessWidget {
               ),
               SizedBox(height: 10),
               Padding(
-                padding: EdgeInsets.only(left: 40),
+                padding: EdgeInsets.symmetric(horizontal: 40),
                 child: Text(
-                  "Выбирай понравившееся событие, знакомься и наслаждайся вместе с \nActi",
+                  "Выбирай понравившееся событие, знакомься и наслаждайся вместе с Acti",
                   style: TextStyle(
                     letterSpacing: 0.5,
                     color: Colors.white,

@@ -5,12 +5,37 @@ abstract class ProfileState {}
 
 final class ProfileInitial extends ProfileState {}
 
+// class ProfileGotState extends ProfileState {
+//   final ProfileModel profileModel;
+//   final List<SimiliarUsersModel> similiarUsersModel;
+//   ProfileGotState(
+//       {required this.profileModel, required this.similiarUsersModel});
+// }
+
 class ProfileGotState extends ProfileState {
   final ProfileModel profileModel;
   final List<SimiliarUsersModel> similiarUsersModel;
-  ProfileGotState(
-      {required this.profileModel, required this.similiarUsersModel});
+  final int resendEmailCooldown;
+
+  ProfileGotState({
+    required this.profileModel,
+    required this.similiarUsersModel,
+    this.resendEmailCooldown = 0,
+  });
+
+  ProfileGotState copyWith({
+    ProfileModel? profileModel,
+    List<SimiliarUsersModel>? similiarUsersModel,
+    int? resendEmailCooldown,
+  }) {
+    return ProfileGotState(
+      profileModel: profileModel ?? this.profileModel,
+      similiarUsersModel: similiarUsersModel ?? this.similiarUsersModel,
+      resendEmailCooldown: resendEmailCooldown ?? this.resendEmailCooldown,
+    );
+  }
 }
+
 
 class ProfileGotSimiliarUsersState extends ProfileState {
   final List<SimiliarUsersModel> similiarUsersModel;
@@ -27,6 +52,10 @@ class ProfileResendEmailErrorState extends ProfileState {
   ProfileResendEmailErrorState({required this.message});
 }
 
+class ProfileChatCreatedState extends ProfileState {
+  final PrivateChatInfo chatInfo;
+  ProfileChatCreatedState({ required this.chatInfo });
+}
 class ProfileGotErrorState extends ProfileState {}
 
 class ProfileUpdatedState extends ProfileState {
@@ -64,7 +93,10 @@ class ProfileUpdatedErrorState extends ProfileState {
 
 class ProfileLogoutState extends ProfileState {}
 
-class ProfileLogoutErrorState extends ProfileState {}
+class ProfileLogoutErrorState extends ProfileState {
+  final String message;
+  ProfileLogoutErrorState({required this.message});
+}
 
 class ProfileDeleteState extends ProfileState {}
 

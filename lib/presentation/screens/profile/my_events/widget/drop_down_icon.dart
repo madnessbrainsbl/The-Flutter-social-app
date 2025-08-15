@@ -80,6 +80,46 @@ class DropDownIcon extends StatelessWidget {
                 ),
               ),
             ]
+          // : [
+          //     PopupMenuItem<int>(
+          //       value: 0,
+          //       onTap: () {
+          //         if (organizedEvent.status == 'completed') {
+          //           // Тут добавь открытие экрана загрузки фото
+          //           // Например, Navigator.push(...);
+          //         } else {
+          //           Navigator.push(
+          //             context,
+          //             MaterialPageRoute(
+          //               builder: (context) =>
+          //                   CreateEventScreen(organizedEventModel: organizedEvent),
+          //             ),
+          //           );
+          //         }
+          //       },
+          //       child: Row(
+          //         children: [
+          //           SvgPicture.asset(
+          //             organizedEvent.status == 'completed'
+          //                 ? 'assets/icons/icon_add_photo.svg'
+          //                 : 'assets/icons/icon_edit.svg',
+          //           ),
+          //           SizedBox(width: 10),
+          //           Text(
+          //             organizedEvent.status == 'completed'
+          //                 ? "Добавить фото"
+          //                 : "Редактировать",
+          //             style: TextStyle(
+          //               fontFamily: 'Gilroy',
+          //               fontSize: 12.93,
+          //               color: Colors.black,
+          //             ),
+          //           ),
+          //         ],
+          //       ),
+          //     ),
+          //   ],
+
           : [
               PopupMenuItem<int>(
                 value: 0,

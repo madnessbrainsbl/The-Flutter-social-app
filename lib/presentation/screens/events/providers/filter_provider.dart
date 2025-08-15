@@ -23,6 +23,7 @@ class FilterProvider extends ChangeNotifier {
   List<String> selectedCategoryIds = [];
   LocalAddressModel? selectedMapAddressModel;
   String cityFilterText = '';
+  String? selectedCity;
 
   // Фильтр по количеству людей
   String selectedPeopleFilter = 'any'; // 'any', 'upTo15', 'custom'
@@ -228,12 +229,14 @@ class FilterProvider extends ChangeNotifier {
   }
 
   // Метод для получения типа события
-  String? getEventType() {
-    if (isOnlineSelected) {
-      return 'online';
-    }
-    return null; // null означает, что type не будет передан
-  }
+  String getEventType() => isOnlineSelected ? 'online' : '';
+
+  // String? getEventType() {
+  //   if (isOnlineSelected) {
+  //     return 'online';
+  //   }
+  //   return null; // null означает, что type не будет передан
+  // }
 
   void resetFilters() {
     selectedDateFilter = null;

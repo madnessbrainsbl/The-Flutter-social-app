@@ -19,6 +19,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:acti_mobile/presentation/widgets/resend_email_button.dart';
+import 'package:acti_mobile/presentation/screens/profile/update_profile/update_profile_screen.dart';
+import 'package:acti_mobile/data/models/profile_model.dart';
+
 
 class ChatMainScreen extends StatefulWidget {
   const ChatMainScreen({super.key});
@@ -29,13 +33,17 @@ class ChatMainScreen extends StatefulWidget {
 
 class _ChatMainScreenState extends State<ChatMainScreen> {
   AllChatWebSocketService? webSocketService;
+  ProfileModel? _profileModel;
   String selectedTab = 'mine';
   AllChatsModel allPrivateChats =
       AllChatsModel(total: 0, offset: 0, limit: 0, chats: []);
   AllChatsModel allGroupChats =
       AllChatsModel(total: 0, offset: 0, limit: 0, chats: []);
   bool _isLoading = false;
+  bool isProfileFilled = false;
   bool isPrivateChats = true;
+  bool _shouldOpenProfile = false;
+  bool profileLoaded = false;
   bool isVerified = false;
   String? lastProcessedEventId;
   String? userId;
@@ -194,27 +202,54 @@ class _ChatMainScreenState extends State<ChatMainScreen> {
         BlocListener<ProfileBloc, ProfileState>(
           listener: (context, state) async {
             if (state is ProfileGotState) {
-              if (webSocketService == null &&
-                  state.profileModel.status != 'blocked' &&
-                  state.profileModel.isEmailVerified) {
-                // Контроллеры уже инициализированы в initState
-                final storage = SecureStorageService();
-                storage.setUserVerified(true);
-                final accessToken = await storage.getAccessToken();
-                context.read<ChatBloc>().add(GetAllChatsEvent());
-                webSocketService = AllChatWebSocketService(token: accessToken!);
-                if (!mounted) return;
-                setState(() {
-                  _isLoading = false;
-                  isVerified = state.profileModel.isEmailVerified;
-                });
-              } else {
-                if (!mounted) return;
-                setState(() {
-                  _isLoading = false;
-                });
-              }
-            } else if (state is ProfileResendEmailState) {
+              final emailVerified = state.profileModel.isEmailVerified;
+              _profileModel = state.profileModel;
+
+            final profile = state.profileModel;
+
+            // считаем, что профиль заполнен, если есть имя, город, фото и категории
+            isProfileFilled = profile.name?.trim().isNotEmpty == true &&
+                  profile.city?.trim().isNotEmpty == true &&
+                  (profile.categories?.isNotEmpty ?? false);
+
+            
+
+
+
+            if (emailVerified) {
+              final storage = SecureStorageService();
+              await storage.setUserVerified(true);
+            }
+
+            if (state.profileModel.status != 'blocked' &&
+                emailVerified &&
+                (webSocketService == null || webSocketService!.isClosed)) {
+              final storage = SecureStorageService();
+              final accessToken = await storage.getAccessToken();
+              context.read<ChatBloc>().add(GetAllChatsEvent());
+              webSocketService = AllChatWebSocketService(token: accessToken!);
+              setState(() {}); // обновим экран
+            }
+
+
+            if (_shouldOpenProfile) {
+              _shouldOpenProfile = false; // сбрасываем флаг
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => UpdateProfileScreen(
+                    profileModel: state.profileModel,
+                  ),
+                ),
+              );
+            }
+            
+            if (!mounted) return;
+            setState(() {
+              isVerified = emailVerified;
+              profileLoaded = true; // ⬅️ ключевой момент: ставим вне зависимости от isEmailVerified
+              _isLoading = false;
+            });
+          } else if (state is ProfileResendEmailState) {
               if (!mounted) return;
               setState(() {
                 _isLoading = false;
@@ -261,93 +296,31 @@ class _ChatMainScreenState extends State<ChatMainScreen> {
             ),
           ),
         ),
-        body: _isLoading
+        
+        body: _isLoading || !profileLoaded
             ? const LoaderWidget()
             : !isVerified
-                ? Padding(
-                    padding: const EdgeInsets.all(30.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          "Для продолжения, требуется  подтвердить почту",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontFamily: 'Gilroy',
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black,
-                          ),
-                        ),
-                        SizedBox(height: 20),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 59,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: mainBlueColor,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(30),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                            ),
-                            onPressed: () {
-                              context
-                                  .read<ProfileBloc>()
-                                  .add(ProfileGetEvent());
-                              if (!mounted) return;
-                              setState(() {
-                                _isLoading = true;
-                              });
-                            },
-                            child: const Text(
-                              'Обновить',
-                              style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.white,
-                                  fontFamily: 'Inter'),
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            isProfileFilled
+                                ? "Чтобы пользоваться чатами, подтвердите почту"
+                                : "Чтобы начать общение, заполните профиль",
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontFamily: 'Gilroy',
+                              fontWeight: FontWeight.w600,
+                              color: Colors.black,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        RichText(
-                          textAlign: TextAlign.center,
-                          text: TextSpan(
-                            children: [
-                              TextSpan(
-                                text: "Не пришло уведомление на почту?\n",
-                                style: TextStyle(
-                                  color: Colors.black,
-                                  fontFamily: 'Gilroy',
-                                  fontSize: 14.7,
-                                  fontWeight: FontWeight.w400,
-                                ),
-                              ),
-                              TextSpan(
-                                text: "Отправить еще раз",
-                                recognizer: TapGestureRecognizer()
-                                  ..onTap = () {
-                                    context
-                                        .read<ProfileBloc>()
-                                        .add(ProfileResendEmailEvent());
-                                    if (!mounted) return;
-                                    setState(() {
-                                      _isLoading = true;
-                                    });
-                                  },
-                                style: TextStyle(
-                                  color: mainBlueColor,
-                                  fontFamily: 'Gilroy',
-                                  fontSize: 14.7,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                          const SizedBox(height: 24),
+                        ],
+                      ),
                     ),
                   )
                 : Padding(
@@ -372,7 +345,8 @@ class _ChatMainScreenState extends State<ChatMainScreen> {
                         const SizedBox(height: 20),
                         if (webSocketService != null)
                           StreamBuilder(
-                            stream: webSocketService!.stream,
+                            key: ValueKey(webSocketService?.hashCode ?? 0),
+                            stream: webSocketService?.stream,
                             builder: (context, snapshot) {
                               if (snapshot.hasData) {
                                 final data = snapshot.data!;
@@ -392,62 +366,122 @@ class _ChatMainScreenState extends State<ChatMainScreen> {
                                     final isFromAnotherUser =
                                         result.data?.senderId != userId;
 
-                                    // PRIVATE CHATS
-                                    final private = allPrivateChats.chats;
-                                    final updatedPrivate = <Chat>[];
+                                    // ---------- PRIVATE CHATS ----------
+                                    allPrivateChats.chats = allPrivateChats.chats.map((chat) {
+                                      if (chat.id != chatId) return chat;
 
-                                    for (var chat in private) {
-                                      if (chat.id == chatId) {
-                                        if (chat.unreadCount == 0 &&
-                                            isFromAnotherUser) {
-                                          WidgetsBinding.instance
-                                              .addPostFrameCallback((_) {
-                                            unreadProvider.increment();
-                                          });
-                                        }
-                                        final updatedChat = chat.copyWith(
-                                          unreadCount: isFromAnotherUser
-                                              ? (chat.unreadCount ?? 0) + 1
-                                              : 0,
-                                          lastMessage:
-                                              chat.lastMessage!.copyWith(
-                                            content: content,
-                                            createdAt: DateTime.now(),
-                                          ),
-                                        );
-                                        updatedPrivate.insert(
-                                            0, updatedChat); // перемещаем вверх
-                                      }
-                                    }
-                                    allPrivateChats.chats = updatedPrivate;
+                                      // счётчик непрочитанных
+                                      final unread = isFromAnotherUser
+                                          ? (chat.unreadCount ?? 0) + 1
+                                          : 0;
+                                      
+                                        _originalMessages.remove(chatId);
+                                        _typingTimers[chatId]?.cancel();
+                                        _typingTimers.remove(chatId);
 
-                                    // GROUP CHATS
-                                    final group = allGroupChats.chats;
-                                    final updatedGroup = <Chat>[];
+                                      return chat.copyWith(
+                                        unreadCount: unread,
+                                        lastMessage: chat.lastMessage!.copyWith(
+                                          content: content,
+                                          createdAt: DateTime.now(),
+                                        ),
+                                      );
+                                    }).toList();
 
-                                    for (var chat in group) {
-                                      if (chat.id == chatId) {
-                                        if (chat.unreadCount == 0 &&
-                                            isFromAnotherUser) {
-                                          WidgetsBinding.instance
-                                              .addPostFrameCallback((_) {
-                                            unreadProvider.increment();
-                                          });
-                                        }
-                                        final updatedChat = chat.copyWith(
-                                          unreadCount:
-                                              (chat.unreadCount ?? 0) + 1,
-                                          lastMessage:
-                                              chat.lastMessage!.copyWith(
-                                            content: content,
-                                            createdAt: DateTime.now(),
-                                          ),
-                                        );
-                                        updatedGroup.insert(
-                                            0, updatedChat); // перемещаем вверх
-                                      }
-                                    }
-                                    allGroupChats.chats = updatedGroup;
+                                    // переносим изменённый чат наверх списка
+                                    allPrivateChats.chats.sort(
+                                      (a, b) => a.id == chatId ? -1 : b.id == chatId ? 1 : 0,
+                                    );
+
+
+                                    // обновляем групповые чаты
+                                    allGroupChats.chats = allGroupChats.chats.map((chat) {
+                                      if (chat.id != chatId) return chat;
+
+                                      final unread = isFromAnotherUser ? (chat.unreadCount ?? 0) + 1 : 0;
+
+                                      return chat.copyWith(
+                                        unreadCount: unread,
+                                        lastMessage: chat.lastMessage!.copyWith(
+                                          content: content,
+                                          createdAt: DateTime.now(),
+                                        ),
+                                      );
+                                    }).toList();
+                                    // // ---------- GROUP CHATS ----------
+                                    // allGroupChats.chats = allGroupChats.chats.map((chat) {
+                                    //   if (chat.id != chatId) return chat;
+
+                                    //   return chat.copyWith(
+                                    //     unreadCount: (chat.unreadCount ?? 0) + 1,
+                                    //     lastMessage: chat.lastMessage!.copyWith(
+                                    //       content: content,
+                                    //       createdAt: DateTime.now(),
+                                    //     ),
+                                    //   );
+                                    // }).toList();
+
+                                    // allGroupChats.chats.sort(
+                                    //   (a, b) => a.id == chatId ? -1 : b.id == chatId ? 1 : 0,
+                                    // );
+                                    
+                                    // // PRIVATE CHATS
+                                    // final private = allPrivateChats.chats;
+                                    // final updatedPrivate = <Chat>[];
+
+                                    // for (var chat in private) {
+                                    //   if (chat.id == chatId) {
+                                    //     if (chat.unreadCount == 0 &&
+                                    //         isFromAnotherUser) {
+                                    //       WidgetsBinding.instance
+                                    //           .addPostFrameCallback((_) {
+                                    //         unreadProvider.increment();
+                                    //       });
+                                    //     }
+                                    //     final updatedChat = chat.copyWith(
+                                    //       unreadCount: isFromAnotherUser
+                                    //           ? (chat.unreadCount ?? 0) + 1
+                                    //           : 0,
+                                    //       lastMessage:
+                                    //           chat.lastMessage!.copyWith(
+                                    //         content: content,
+                                    //         createdAt: DateTime.now(),
+                                    //       ),
+                                    //     );
+                                    //     updatedPrivate.insert(
+                                    //         0, updatedChat); // перемещаем вверх
+                                    //   }
+                                    // }
+                                    // allPrivateChats.chats = updatedPrivate;
+
+                                    // // GROUP CHATS
+                                    // final group = allGroupChats.chats;
+                                    // final updatedGroup = <Chat>[];
+
+                                    // for (var chat in group) {
+                                    //   if (chat.id == chatId) {
+                                    //     if (chat.unreadCount == 0 &&
+                                    //         isFromAnotherUser) {
+                                    //       WidgetsBinding.instance
+                                    //           .addPostFrameCallback((_) {
+                                    //         unreadProvider.increment();
+                                    //       });
+                                    //     }
+                                    //     final updatedChat = chat.copyWith(
+                                    //       unreadCount:
+                                    //           (chat.unreadCount ?? 0) + 1,
+                                    //       lastMessage:
+                                    //           chat.lastMessage!.copyWith(
+                                    //         content: content,
+                                    //         createdAt: DateTime.now(),
+                                    //       ),
+                                    //     );
+                                    //     updatedGroup.insert(
+                                    //         0, updatedChat); // перемещаем вверх
+                                    //   }
+                                    // }
+                                    // allGroupChats.chats = updatedGroup;
+
 
                                     // Обновляем UI после изменения данных
                                     WidgetsBinding.instance
@@ -513,7 +547,7 @@ class _ChatMainScreenState extends State<ChatMainScreen> {
 
                                     // Запускаем таймер на 1 секунду
                                     _typingTimers[chatId] = Timer(
-                                      const Duration(seconds: 1),
+                                      const Duration(seconds: 2),
                                       () => _resetTypingState(chatId),
                                     );
 
@@ -524,6 +558,11 @@ class _ChatMainScreenState extends State<ChatMainScreen> {
                                         setState(() {});
                                       }
                                     });
+                                  }
+                                  else if (result.eventType == 'stop_typing' &&
+                                           result.data?.userId != userId &&
+                                           result.chatId != null) {
+                                    _resetTypingState(result.chatId!);
                                   }
                                 }
                               }
@@ -714,35 +753,40 @@ class ChatListTileWidget extends StatelessWidget {
       ),
       onTap: () async {
         Future.delayed(Duration(milliseconds: 250), () async {
-          final result = await Navigator.push(
+          final result = await Navigator.push<bool>(
             context,
             MaterialPageRoute(
               builder: (context) => ChatDetailScreen(
                 isPrivateChats: isPrivateChats,
+                // если не приватный — показываем дату/время, иначе просто пустая строка
                 trailingText: !isPrivateChats
-                    ? '${DateFormat('dd.MM.yyyy').format(chat.event!.dateStart)} | ${chat.event!.timeStart.substring(0, 5)} – ${chat.event!.timeEnd.substring(0, 5)}'
-                    : null,
+                  ? '${DateFormat('dd.MM.yyyy').format(chat.event!.dateStart)} | '
+                    '${chat.event!.timeStart.substring(0, 5)} – ${chat.event!.timeEnd.substring(0, 5)}'
+                  : '',
+                // если не приватный — берём первый URL, иначе — URL первого пользователя или пустая строка
                 interlocutorAvatar: !isPrivateChats
-                    ? chat.event!.photos.isNotEmpty
-                        ? chat.event!.photos.first
-                        : null
-                    : (chat.users.isNotEmpty
-                        ? chat.users.first.photoUrl
-                        : null),
+                  ? (chat.event!.photos.isNotEmpty
+                      ? chat.event!.photos.first
+                      : '')
+                  : (chat.users.isNotEmpty
+                      ? (chat.users.first.photoUrl ?? '')
+                      : ''),
+                // имя события или имя пользователя
                 interlocutorName: !isPrivateChats
-                    ? chat.event!.title
-                    : (chat.users.isNotEmpty
-                        ? chat.users.first.name ?? 'not defined'
-                        : 'Unknown User'),
+                  ? chat.event!.title
+                  : (chat.users.isNotEmpty
+                      ? (chat.users.first.name ?? 'not defined')
+                      : 'Unknown User'),
                 interlocutorChatId: chat.id,
-                interlocutorUserId: !isPrivateChats
-                    ? null
-                    : (chat.users.isNotEmpty ? chat.users.first.id : null),
+                // userId для приватного чата (nullable)
+                interlocutorUserId: isPrivateChats && chat.users.isNotEmpty
+                  ? chat.users.first.id
+                  : null,
               ),
             ),
           );
 
-          if (chat.unreadCount != 0 && chat.unreadCount != null) {
+          if (chat.unreadCount != null && chat.unreadCount! > 0) {
             onTapFunction();
           }
           if (result == true) {
@@ -750,6 +794,7 @@ class ChatListTileWidget extends StatelessWidget {
           }
         });
       },
+
     );
   }
 }

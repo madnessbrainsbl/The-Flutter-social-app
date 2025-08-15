@@ -70,7 +70,13 @@ class _ToggleMessageState extends State<ToggleMessage> {
             top: offset.dy + size.height - 90,
             left: offset.dx - 15,
             child: Material(
-              color: Colors.transparent,
+            color: Colors.transparent,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 220,
+                maxHeight: 200,
+              ),
+              
               child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 16),
@@ -81,6 +87,7 @@ class _ToggleMessageState extends State<ToggleMessage> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.start,
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       GestureDetector(
                         onTap: () async {
@@ -226,7 +233,7 @@ class _ToggleMessageState extends State<ToggleMessage> {
                   )),
             ),
           ),
-        ],
+        )],
       ),
     );
   }

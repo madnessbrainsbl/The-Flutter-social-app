@@ -25,6 +25,7 @@ class _InputLoadingScreenState extends State<InputLoadingScreen> {
   int _remainingSeconds = 30;
   String? normalizedPhone;
   String? authReqId;
+  String? status;
   bool _resend = false;
 
   @override
@@ -38,24 +39,32 @@ class _InputLoadingScreenState extends State<InputLoadingScreen> {
     context.read<AuthBloc>().add(ActiRegisterEvent(phone: widget.phone));
   }
 
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
   void startTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+
       setState(() {
         if (_remainingSeconds > 0) {
           _remainingSeconds--;
-        } else {
-          _navigateAndDisplay(context);
+        } else if (authReqId != null && status != null) {
+          _navigateAndDisplay(context, status!);
         }
       });
+
+      // каждые 5 с — опрашиваем статус, только если id уже получили
       if (authReqId != null && _remainingSeconds % 5 == 0) {
-        context
-            .read<AuthBloc>()
-            .add(ActiAuthStatusEvent(authReqId: authReqId!));
+        context.read<AuthBloc>().add(ActiAuthStatusEvent(authReqId: authReqId!));
       }
     });
   }
 
-  Future<void> _navigateAndDisplay(BuildContext context) async {
+  Future<void> _navigateAndDisplay(BuildContext context, String status) async {
     _timer!.cancel();
     final result = await Navigator.push(
       context,
@@ -63,6 +72,7 @@ class _InputLoadingScreenState extends State<InputLoadingScreen> {
         builder: (context) => InputCodeScreen(
           authReqId: authReqId,
           phone: widget.phone,
+          status: status,
         ),
       ),
     );
@@ -74,6 +84,7 @@ class _InputLoadingScreenState extends State<InputLoadingScreen> {
       setState(() {
         _remainingSeconds = 30;
         _resend = false;
+        status = "call_sent";
       });
     }
   }
@@ -87,22 +98,58 @@ class _InputLoadingScreenState extends State<InputLoadingScreen> {
           Navigator.push(context,
               MaterialPageRoute(builder: (context) => InitialScreen()));
         } else if (state is AuthReqIdState) {
-          setState(() {
-            authReqId = state.loginModel.authReqId;
-            normalizedPhone = state.phone;
-          });
-        } else if (state is ActiSmsSentState) {
-          _navigateAndDisplay(context);
-        } else if (state is ActiRejectedState) {
-          Navigator.pop(context);
-          toastification.show(
-            context: context,
-            title: const Text('Ошибка'),
-            description:
-                const Text('Не удалось зарегистрироваться, попробуйте позже'),
-            type: ToastificationType.error,
-          );
-        }
+            setState(() {
+              authReqId = state.loginModel.authReqId;
+              normalizedPhone = state.phone;
+              status = state.loginModel.status;
+            });
+
+            // Если авторизован через push — сразу идём на Initial
+            if (state.loginModel.status == "authenticated") {
+              _timer?.cancel();
+              if (mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (_) => const InitialScreen()),
+                  (_) => false,
+                );
+              }
+            }
+
+            else if (state.loginModel.status == "sms_sent") {
+              _navigateAndDisplay(context, state.loginModel.status);
+            }
+
+            // В любом случае запускаем таймер, если он не идёт
+            if (_timer == null || !_timer!.isActive) {
+              startTimer();
+            }
+
+            // 👇 Добавь это:
+            else if (state is ActiSmsSentState) {
+              setState(() {
+                status = "sms_sent";
+              });
+              _navigateAndDisplay(context, "sms_sent");
+            }
+
+            // 👇 И это — на случай если в будущем нужно будет обрабатывать push_sent как статус
+            else if (state is ActiPushSentState) {
+              setState(() {
+                status = "push_sent";
+              });
+            }
+
+            else if (state is ActiRejectedState) {
+              Navigator.pop(context);
+              toastification.show(
+                context: context,
+                title: const Text('Ошибка'),
+                description: const Text('Не удалось зарегистрироваться, попробуйте позже'),
+                type: ToastificationType.error,
+              );
+            }
+          }
       },
       child: Scaffold(
         backgroundColor: Colors.white,
@@ -143,7 +190,7 @@ class _InputLoadingScreenState extends State<InputLoadingScreen> {
                         height: 15,
                       ),
                       Text(
-                        'Ожидания подтверждения',
+                        'Ожидание подтверждения',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             fontFamily: 'Gilroy',
@@ -189,7 +236,26 @@ class _InputLoadingScreenState extends State<InputLoadingScreen> {
                             )
                           : Container(),
                       _resend ? SizedBox(height: 10) : Container(),
-                      SvgPicture.asset('assets/texts/text_redirect.svg')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: SizedBox(
+                          width: 339,
+                          child: Text(
+                            'Если уведомление не приходит в течение \n30 сек, '
+                            'Вы будете перенаправлены на регистрацию по СМС',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'Montserrat',
+                              fontWeight: FontWeight.w400,
+                              fontSize: 13,
+                              height: 1.2, // соответствует line-height 18px
+                              letterSpacing: -0.15, // -1% от 15px
+                              color: Color(0xFF888888), // или другой по дизайну
+                            ),
+                          ),
+                        ),
+                      ),
+
                     ],
                   ),
                 )

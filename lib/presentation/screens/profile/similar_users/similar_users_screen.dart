@@ -8,6 +8,7 @@ import 'package:acti_mobile/presentation/widgets/loader_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:toastification/toastification.dart';
+import 'package:acti_mobile/domain/repositories/categories_repository.dart';
 
 class SimilarUsersScreen extends StatefulWidget {
   final bool isVerified;
@@ -25,7 +26,13 @@ class _SimilarUsersScreenState extends State<SimilarUsersScreen> {
   @override
   void initState() {
     super.initState();
-    initialize();
+    final state = context.read<ProfileBloc>().state;
+    if (state is ProfileGotState) {
+      setState(() {
+        similiarUsersModel = state.similiarUsersModel;
+        isLoading = false;
+      });
+    }
   }
 
   initialize() {
@@ -33,7 +40,16 @@ class _SimilarUsersScreenState extends State<SimilarUsersScreen> {
     setState(() {
       isLoading = true;
     });
-    context.read<ProfileBloc>().add(ProfileGetSimiliarUsersEvent());
+    final blocState = context.read<ProfileBloc>().state;
+    if (blocState is ProfileGotState) {
+      final profile = blocState.profileModel;
+      final categories = profile.categories.map((e) => e.id).toList();
+      final city = profile.city ?? '';
+      // context.read<ProfileBloc>().add(ProfileGetSimiliarUsersEvent(
+      //   categoryIds: categories,
+      //   city: city,
+      // ));
+    }
   }
 
   @override
@@ -83,17 +99,18 @@ class _SimilarUsersScreenState extends State<SimilarUsersScreen> {
         body: isLoading
             ? LoaderWidget()
             : similiarUsersModel.isEmpty
-                ? Center(
-                    child: Text(
-                      'Похожих пользователей не найдено',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w400,
-                        color: Colors.black,
-                      ),
-                    ),
-                  )
+                ? Builder(builder: (context) {
+                    final blocstate = context.read<ProfileBloc>().state;
+                    final int selectedCount = (blocstate is ProfileGotState)
+                        ? blocstate.profileModel.categories.length
+                        : 0;
+
+                    final int totalCount = CategoriesRepository().total;
+
+                    final bool isAllCats = selectedCount >= totalCount;
+
+                    return Center(child: buildNoUsers(isAllCats: isAllCats));
+                  })
                 : Padding(
                     padding: const EdgeInsets.fromLTRB(25, 25, 25, 0),
                     child: ListView.separated(
@@ -148,9 +165,8 @@ class _SimilarUsersScreenState extends State<SimilarUsersScreen> {
                                                     ?.id ??
                                                 "",
                                         isPrivateChats: true,
-                                        trailingText: null,
-                                        interlocutorAvatar:
-                                            similiarUsersModel[index].photoUrl,
+                                        trailingText: '',
+                                        interlocutorAvatar: similiarUsersModel[index].photoUrl ?? '',
                                         interlocutorName:
                                             similiarUsersModel[index].name ??
                                                 'Неизвестный',
@@ -199,6 +215,33 @@ class _SimilarUsersScreenState extends State<SimilarUsersScreen> {
                       itemCount: similiarUsersModel.length,
                     ),
                   ),
+      ),
+    );
+  }
+    Widget buildNoUsers({required bool isAllCats}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 25),
+      child: Card(
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: Colors.white70, width: 1),
+          borderRadius: BorderRadius.circular(30),
+        ),
+        elevation: 1.2,
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 20),
+          child: Text(
+            isAllCats
+                ? 'Чтобы увидеть похожих пользователей, выберите только ключевые интересы.'
+                : 'Здесь скоро появится список людей со схожими интересами',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontFamily: 'Gilroy',
+                fontSize: 15,
+                color: mainBlueColor,
+                fontWeight: FontWeight.w500),
+          ),
+        ),
       ),
     );
   }

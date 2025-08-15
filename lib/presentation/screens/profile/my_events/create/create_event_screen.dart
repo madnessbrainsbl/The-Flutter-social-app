@@ -73,6 +73,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   late List<EventOnboarding> eventCategories;
   List<String> deletedImages = [];
   String? recurringDay = 'Вторник';
+  String? cityName;
   final dateFormatter = MaskTextInputFormatter(
     mask: '##.##.####',
     filter: {"#": RegExp(r'[0-9]')},
@@ -289,9 +290,14 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             isLoading = false;
           });
           Navigator.pop(context);
-          showAlertOKDialog(context,
+
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            await showAlertOKDialog(
+              context,
               'Ваше событие отправлено на проверку. Будет опубликовано после модерации.',
-              isTitled: true, title: 'Событие на проверке!');
+              isTitled: true, title: 'Событие на проверке!'
+            );
+          });
         }
         if (state is ActiUpdatedActivityState) {
           context.read<ProfileBloc>().add(ProfileGetListEventsEvent());
@@ -625,30 +631,52 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                                                           fontFamily:
                                                               'Gilroy')),
                                                   onTap: () {
-                                                    final parts = city.placeName
-                                                        .split(', ');
-                                                    if (parts.length == 6) {
-                                                      addressController.text =
-                                                          'г. ${parts[2]}, ${parts[5]}';
-                                                    } else {
-                                                      addressController.text =
-                                                          city.shortAddress;
+                                                    final parts = city.placeName.split(', ');
+                                                    String? extractedCity;
+
+                                                    // Подстрой под свои данные — логируй placeName, если не уверен
+                                                    if (parts.length >= 3) {
+                                                      extractedCity = parts[parts.length - 3];
                                                     }
+
                                                     setState(() {
+                                                      addressController.text = city.shortAddress;
+                                                      selectedAddressModel = LocalAddressModel(
+                                                        address: addressController.text.trim(),
+                                                        latitude: city.latitude,
+                                                        longitude: city.longitude,
+                                                        properties: null,
+                                                      );
+                                                      cityName = extractedCity;
                                                       _suggestions = [];
-                                                      selectedAddressModel =
-                                                          LocalAddressModel(
-                                                              address:
-                                                                  addressController
-                                                                      .text
-                                                                      .trim(),
-                                                              latitude:
-                                                                  city.latitude,
-                                                              longitude: city
-                                                                  .longitude,
-                                                              properties: null);
                                                     });
-                                                  },
+                                                  }
+
+                                                  // onTap: () {
+                                                  //   final parts = city.placeName
+                                                  //       .split(', ');
+                                                  //   if (parts.length == 6) {
+                                                  //     addressController.text =
+                                                  //         'г. ${parts[2]}, ${parts[5]}';
+                                                  //   } else {
+                                                  //     addressController.text =
+                                                  //         city.shortAddress;
+                                                  //   }
+                                                  //   setState(() {
+                                                  //     _suggestions = [];
+                                                  //     selectedAddressModel =
+                                                  //         LocalAddressModel(
+                                                  //             address:
+                                                  //                 addressController
+                                                  //                     .text
+                                                  //                     .trim(),
+                                                  //             latitude:
+                                                  //                 city.latitude,
+                                                  //             longitude: city
+                                                  //                 .longitude,
+                                                  //             properties: null);
+                                                  //   });
+                                                  // },
                                                 );
                                               },
                                             ),
@@ -1456,6 +1484,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
         description: descriptionController.text.trim(),
         type: isOnline ? 'online' : 'offline',
         address: addressController.text.trim(),
+        city: cityName,
         dateStart: dateStart,
         timeStart: timeStart,
         timeEnd: timeEnd,

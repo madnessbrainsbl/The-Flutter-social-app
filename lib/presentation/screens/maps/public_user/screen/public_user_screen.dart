@@ -21,9 +21,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'dart:async';
+
 class PublicUserScreen extends StatefulWidget {
   final String userId;
-  const PublicUserScreen({super.key, required this.userId});
+  final bool fromChat;
+
+  const PublicUserScreen({super.key, required this.userId, this.fromChat = false,});
 
   @override
   State<PublicUserScreen> createState() => _PublicUserScreenState();
@@ -31,9 +35,14 @@ class PublicUserScreen extends StatefulWidget {
 
 class _PublicUserScreenState extends State<PublicUserScreen> {
   bool isLoading = false;
-  bool isBlocked = false;
-  bool isBlockedByPublicUser = false;
+  /// true - если Я заблокировал этого пользователя
+  bool iBlockedUser = false;
+  bool isUserLoaded = false;
+
+  /// true - если этот пользователь заблокировал Меня
+  bool userBlockedMe = false;
   late PublicUserModel publicUserModel;
+  
   bool isVerified = true;
 
   @override
@@ -60,55 +69,87 @@ class _PublicUserScreenState extends State<PublicUserScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<ProfileBloc, ProfileState>(
-      listener: (context, state) async {
-        if (state is ProfileBlockedUserState) {
-          setState(() {
-            isLoading = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Пользователь заблокирован')));
+    return MultiBlocListener(
+  listeners: [
+        // A) Если при GET_PUBLIC прилетел chatId — сразу навигация
+    BlocListener<ProfileBloc, ProfileState>(
+      listenWhen: (prev, curr) =>
+        curr is ProfileGotPublicUserState
+        && (curr.publicUserModel.chatId?.isNotEmpty ?? false),
+      listener: (ctx, state) {
+        final m = (state as ProfileGotPublicUserState).publicUserModel;
+        Navigator.push(context, MaterialPageRoute(
+          builder: (_) => ChatDetailScreen(
+            isPrivateChats: true,
+            interlocutorChatId: m.chatId!,
+            interlocutorUserId: widget.userId,
+            interlocutorAvatar: m.photoUrl  ?? '',
+            interlocutorName:   m.name      ?? 'Неизвестный',
+          ),
+        ));
+      },
+    ),
+
+    // B) Если только что создали чат — сохраняем chatId и уходим в чат
+        BlocListener<ProfileBloc, ProfileState>(
+      listenWhen: (prev, curr) => curr is ProfileChatCreatedState,
+      listener: (ctx, state) {
+        final chatId = (state as ProfileChatCreatedState).chatInfo.chatId;
+        setState(() {
+          publicUserModel = publicUserModel.copyWith(chatId: chatId);
+          isLoading = false;
+          isUserLoaded = true;
+        });
+
+        Navigator.push(context, MaterialPageRoute(
+          builder: (_) => ChatDetailScreen(
+            isPrivateChats:     true,
+            interlocutorChatId: chatId,
+            interlocutorUserId: widget.userId,
+            interlocutorAvatar: publicUserModel.photoUrl ?? '',
+            interlocutorName:   publicUserModel.name     ?? 'Неизвестный',
+          ),
+        ));
+      },
+    ),
+
+
+    // C) Только когда прилетел GET_PUBLIC *без* chatId или ошибка
+    BlocListener<ProfileBloc, ProfileState>(
+      listenWhen: (prev, curr) {
+        if (curr is ProfileGotPublicUserErrorState) return true;
+        if (curr is ProfileGotPublicUserState) {
+          return (curr.publicUserModel.chatId ?? '').isEmpty;
         }
-        if (state is ProfileUnblockedUserState) {
-          setState(() {
-            isLoading = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Пользователь разблокирован')));
-        }
+        return false;
+      },
+      listener: (ctx, state) {
         if (state is ProfileGotPublicUserState) {
           setState(() {
-            isLoading = false;
+            isLoading       = false;
             publicUserModel = state.publicUserModel;
-            isBlocked = state.publicUserModel.isBlockedByUser ?? false;
-            isBlockedByPublicUser = state.isBlocked;
+            userBlockedMe   = state.publicUserModel.isBlockedByUser ?? false;
+            iBlockedUser    = state.isBlocked ?? false;
+            isUserLoaded    = true;
           });
-        }
-        if (state is ProfileUpdatedState) {
-          initialize();
-        }
-
-        if (state is ProfileBlockedUserErrorState) {
-          setState(() {
-            isLoading = false;
-          });
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text('Ошибка')));
-        }
-        if (state is ProfileGotPublicUserErrorState) {
-          Navigator.pop(context);
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(state.message)));
+        } else if (state is ProfileGotPublicUserErrorState) {
+          setState(() => isLoading = false);
+          ScaffoldMessenger.of(ctx).showSnackBar(
+            SnackBar(content: Text(state.message)),
+          );
+          Navigator.pop(ctx);
         }
       },
-      child: Scaffold(
-        backgroundColor: Colors.white,
-        extendBody: true,
-        body: SafeArea(
-          top: false,
-          bottom: isGestureNavigation(context),
-          child: isLoading
-              ? LoaderWidget()
+    ),
+  ],
+    child: Scaffold(
+      backgroundColor: Colors.white,
+      extendBody: true,
+      body: SafeArea(
+        top: false,
+        bottom: isGestureNavigation(context) ?? false,
+        child: (isLoading || !isUserLoaded)
+          ? LoaderWidget()
               : Stack(
                   children: [
                     Positioned.fill(
@@ -117,7 +158,7 @@ class _PublicUserScreenState extends State<PublicUserScreen> {
                         children: [
                           Stack(
                             children: [
-                              publicUserModel.photoUrl != null
+                              publicUserModel.photoUrl?.isNotEmpty == true
                                   ? Image.network(publicUserModel.photoUrl!,
                                       width: double.infinity,
                                       height: 350,
@@ -184,28 +225,23 @@ class _PublicUserScreenState extends State<PublicUserScreen> {
                                 top: 48,
                                 right: 10,
                                 child: PopUpPublicUserButtons(
-                                  isBlocked: isBlockedByPublicUser,
+                                  isBlocked: iBlockedUser,
                                   userId: widget.userId,
                                   blockFunction: () async {
-                                    if (isBlockedByPublicUser) {
+                                    if (iBlockedUser) {
                                       context.read<ProfileBloc>().add(
                                           ProfileUnblockUserEvent(
                                               userId: widget.userId,
-                                              isBlocked:
-                                                  isBlockedByPublicUser));
-                                      setState(() {
-                                        //isLoading = true;
-                                        isBlockedByPublicUser =
-                                            !isBlockedByPublicUser;
-                                      });
+                                              isBlocked: true),
+                                      );
+                                      setState(() => iBlockedUser = false);
                                     } else {
                                       context.read<ProfileBloc>().add(
                                           ProfileBlockUserEvent(
                                               userId: widget.userId));
                                       setState(() {
                                         //isLoading = true;
-                                        isBlockedByPublicUser =
-                                            !isBlockedByPublicUser;
+                                        iBlockedUser = true;
                                       });
                                     }
                                   },
@@ -400,9 +436,7 @@ class _PublicUserScreenState extends State<PublicUserScreen> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              publicUserModel.isBlockedByUser == true ||
-                                      isVerified == false ||
-                                      isBlockedByPublicUser == true
+                              userBlockedMe || !isVerified || iBlockedUser
                                   ? Material(
                                       elevation: 1.2,
                                       borderRadius: BorderRadius.circular(25),
@@ -423,9 +457,11 @@ class _PublicUserScreenState extends State<PublicUserScreen> {
                                           child: Text(
                                             !isVerified
                                                 ? "Подтвердите почту, чтобы ему написать"
-                                                : isBlockedByPublicUser
-                                                    ? "Данный пользователь заблокирован, вы не можете ему написать"
-                                                    : 'Данный пользователь вас заблокировал, вы не можете ему написать',
+                                                : iBlockedUser
+                                                    ? "Вы заблокировали этого пользователя. Разблокируйте, чтобы написать"
+                                                    : userBlockedMe
+                                                        ? "Этот пользователь заблокировал вас, вы не можете написать"
+                                                        : "",
                                             textAlign: TextAlign.center,
                                             maxLines: 2,
                                             style: TextStyle(
@@ -438,31 +474,102 @@ class _PublicUserScreenState extends State<PublicUserScreen> {
                                         ),
                                       ),
                                     )
-                                  : SendMessageBarWidget(function: () {
-                                      Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                              builder: (context) =>
-                                                  ChatDetailScreen(
-                                                    isPrivateChats: true,
-                                                    trailingText: null,
-                                                    interlocutorAvatar:
-                                                        publicUserModel
-                                                            .photoUrl,
-                                                    interlocutorName:
-                                                        publicUserModel.name ??
-                                                            'Неизвестный',
-                                                    interlocutorChatId:
-                                                        publicUserModel
-                                                                .chatId ??
-                                                            "",
-                                                    interlocutorUserId:
-                                                        widget.userId,
-                                                  )));
-                                    }),
-                              SizedBox(
-                                height: 15,
-                              ),
+                                  : isUserLoaded
+                                    ? SendMessageBarWidget(
+                                        function: () {
+                                          setState(() => isLoading = true);
+                                          debugPrint('💬 [SendMessageBar] tapped; fromChat=${widget.fromChat}; current chatId=${publicUserModel.chatId}');
+                                          context.read<ProfileBloc>().add(
+                                            ProfileCreatePrivateChatEvent(userId: widget.userId),
+                                          );
+                                        },
+                                      )
+                                    : SizedBox.shrink(),
+                                  // : isUserLoaded
+                                  //   ? SendMessageBarWidget(function: () async {
+                                  //     // if (widget.fromChat) {
+                                  //     //   Navigator.pop(context); // вернуться в чат
+                                  //     //   return;
+                                  //     // }
+                                  //     if (widget.fromChat) {
+                                  //       Navigator.of(context).popUntil((route) => route.isFirst);
+
+                                  //       Future.delayed(Duration(milliseconds: 300), () {
+                                  //         final chatId = publicUserModel.chatId ?? '';
+                                  //         final avatar = publicUserModel.photoUrl ?? '';
+                                  //         final name = publicUserModel.name ?? 'Неизвестный';
+
+                                  //         if (chatId.isNotEmpty) {
+                                  //           Navigator.push(
+                                  //             context,
+                                  //             MaterialPageRoute(
+                                  //               builder: (_) => ChatDetailScreen(
+                                  //                 isPrivateChats: true,
+                                  //                 trailingText: '',
+                                  //                 interlocutorAvatar: avatar,
+                                  //                 interlocutorName: name,
+                                  //                 interlocutorChatId: chatId,
+                                  //                 interlocutorUserId: widget.userId,
+                                  //               ),
+                                  //             ),
+                                  //           );
+                                  //         } else {
+                                  //           // Создать чат, если его ещё нет
+                                  //           context.read<ProfileBloc>().add(ProfileCreatePrivateChatEvent(userId: widget.userId));
+                                  //         }
+                                  //       });
+
+                                  //       return;
+                                  //     }
+
+                                  //     // … внутри SendMessageBarWidget:
+                                  //     final chatId = publicUserModel.chatId;
+                                  //     if (chatId?.isNotEmpty == true) {
+                                  //       Navigator.push(
+                                  //         context,
+                                  //         MaterialPageRoute(
+                                  //           builder: (_) => ChatDetailScreen(
+                                  //             isPrivateChats: true,
+                                  //             trailingText: '',
+                                  //             interlocutorAvatar: publicUserModel.photoUrl  ?? '',
+                                  //             interlocutorName:   publicUserModel.name      ?? 'Неизвестный',
+                                  //             interlocutorChatId: chatId!,
+                                  //             interlocutorUserId: widget.userId,
+                                  //           ),
+                                  //         ),
+                                  //       );
+                                  //     } else {
+                                  //       setState(() => isLoading = true);
+                                  //       late final StreamSubscription subscription;
+                                  //       subscription = context.read<ProfileBloc>().stream.listen((state) {
+                                  //         debugPrint('🔔 ProfileBloc state in listener → $state');
+                                  //         if (state is ProfileGotPublicUserState
+                                  //             && state.publicUserModel.chatId?.isNotEmpty == true) {
+                                  //               debugPrint('🔔 incoming chatId → ${state.publicUserModel.chatId}');
+                                  //           Navigator.push(
+                                  //             context,
+                                  //             MaterialPageRoute(
+                                  //               builder: (_) => ChatDetailScreen(
+                                  //                 isPrivateChats: true,
+                                  //                 trailingText: '',
+                                  //                 interlocutorAvatar: state.publicUserModel.photoUrl ?? '',
+                                  //                 interlocutorName:   state.publicUserModel.name     ?? 'Неизвестный',
+                                  //                 interlocutorChatId: state.publicUserModel.chatId!,
+                                  //                 interlocutorUserId: widget.userId,
+                                  //               ),
+                                  //             ),
+                                  //           );
+                                  //           subscription.cancel();
+                                  //         }
+                                  //       });
+                                  //       context.read<ProfileBloc>().add(ProfileCreatePrivateChatEvent(userId: widget.userId));
+                                  //     }
+
+                                  //     debugPrint('🔍 publicUserModel.chatId before create → ${publicUserModel.chatId}');
+                                  //   })
+                                  //   : SizedBox.shrink(),
+
+                                  // SizedBox(height: 15),
                               // CustomNavBarWidget(
                               //     selectedIndex: 4,
                               //     onTabSelected: (index) {

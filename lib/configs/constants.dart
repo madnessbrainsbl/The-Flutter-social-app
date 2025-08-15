@@ -127,8 +127,19 @@ String formatDuration(String startTime, String endTime) {
   }
 }
 
-const API = 'https://api.actiadmin.ru';
-const WS_API = 'wss://api.actiadmin.ru';
+const bool kUseLocal = false;
+const String API = kUseLocal
+    ? 'http://192.168.0.4:8000'                      // локальный FastAPI
+    : 'https://api.actiadmin.ru';                    // прод
+
+/// Универсальный помощник — на основе API собирает правильный WS-URL
+String buildWsUrl(String path, {required String token}) {
+  final uri   = Uri.parse(API);
+  final scheme = uri.scheme == 'https' ? 'wss' : 'ws';
+  final port   =
+      (uri.hasPort && uri.port != 80 && uri.port != 443) ? ':${uri.port}' : '';
+  return '$scheme://${uri.host}$port$path?token=$token';
+}
 
 String normalizePhone(String input) {
   return input.replaceAll(RegExp(r'[^\d+]'), '');

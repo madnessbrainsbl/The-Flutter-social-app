@@ -28,11 +28,14 @@ class EventDetailHomeScreen extends StatefulWidget {
   final String eventId;
   final bool? isCompletedEvent;
   final OrganizedEventModel? organizedEventModel;
+  final int? initialTabIndex; 
+
   const EventDetailHomeScreen(
       {super.key,
       this.isCompletedEvent,
       required this.eventId,
-      this.organizedEventModel});
+      this.organizedEventModel,
+      this.initialTabIndex,});
 
   @override
   State<EventDetailHomeScreen> createState() => _EventDetailHomeScreenState();
@@ -61,6 +64,7 @@ class _EventDetailHomeScreenState extends State<EventDetailHomeScreen> {
         .add(ProfileGetEventDetailEvent(eventId: widget.eventId));
   }
 
+  
   @override
   Widget build(BuildContext context) {
     return BlocListener<ProfileBloc, ProfileState>(
@@ -192,36 +196,39 @@ class _EventDetailHomeScreenState extends State<EventDetailHomeScreen> {
                                           value: 0,
                                           onTap: () async {
                                             final result = await Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                    builder: (context) =>
-                                                        CreateEventScreen(
-                                                            organizedEventModel:
-                                                                organizedEvent)));
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (context) => CreateEventScreen(
+                                                  organizedEventModel: organizedEvent,
+                                                ),
+                                              ),
+                                            );
                                             if (result != null) {
                                               initialize();
                                             }
                                           },
                                           child: Row(
                                             children: [
-                                              SvgPicture.asset(
-                                                  'assets/icons/icon_edit.svg'),
-                                              SizedBox(width: 10),
+                                              if (organizedEvent.status != 'completed') ...[
+                                                SvgPicture.asset('assets/icons/icon_edit.svg'),
+                                                SizedBox(width: 10),
+                                              ],
                                               Text(
-                                                "Редактировать",
+                                                organizedEvent.status == 'completed' ? "Добавить фото" : "Редактировать",
                                                 style: TextStyle(
-                                                    fontFamily: 'Gilroy',
-                                                    fontSize: 12.93,
-                                                    color: Colors.black),
+                                                  fontFamily: 'Gilroy',
+                                                  fontSize: 12.93,
+                                                  color: Colors.black,
+                                                ),
                                               ),
                                             ],
                                           ),
                                         ),
+
                                       ],
                                       child: const Icon(Icons.more_vert,
                                           color: Colors.white),
                                     )),
-
                                 // Индикаторы
                                 Positioned(
                                   bottom: 35,

@@ -46,3 +46,46 @@ app.*.map.json
 
 # FVM Version Cache
 .fvm/
+
+# Additional Flutter/Dart ignore patterns
+.packages
+*.lock
+build/
+
+# IDE and Editor files
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Android specific
+android/.gradle/
+android/app/.cxx/
+android/local.properties
+android/key.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+
+# iOS specific
+ios/Runner.xcworkspace/xcshareddata/
+ios/Runner.xcodeproj/xcshareddata/
+ios/Flutter/ephemeral/
+ios/Podfile.lock
+
+# macOS specific
+macos/Flutter/ephemeral/
+
+# Linux specific
+linux/flutter/ephemeral/
+
+# Backup and temporary files
+*.zip
+*.bak
+lib copy*/
+lib*copy*/
+lib*backup*/

@@ -137,7 +137,7 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     emit(state.copyWith(
       isLoading: false,
       groupedEvents: grouped,
-      newEventIds: newEvents.map((e) => e.id.toString()).toList(),
+      newEventIds: (newEvents ?? []).map((e) => e.id.toString()).toList(),
       removedEventIds: eventsToRemove,
       markerType: _getMarkerType(state.zoom),
     ));

@@ -24,31 +24,66 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
+
+// class ChatDetailScreen extends StatefulWidget {
+//   final String? interlocutorName;
+//   final bool? isPrivateChats;
+//   final String? trailingText;
+//   final String? interlocutorAvatar;
+//   final String interlocutorChatId;
+//   final String? interlocutorUserId;
+//   const ChatDetailScreen(
+//       {super.key,
+//       this.isPrivateChats,
+//       this.interlocutorAvatar,
+//       this.interlocutorName,
+//       required this.interlocutorChatId,
+//       this.interlocutorUserId,
+//       this.trailingText});
+
+//   @override
+//   State<ChatDetailScreen> createState() => _ChatDetailScreenState();
+// }
 class ChatDetailScreen extends StatefulWidget {
-  String? interlocutorName;
-  bool? isPrivateChats;
-  String? trailingText;
-  String? interlocutorAvatar;
+  final bool   isPrivateChats;
+  final String? trailingText;
+  final String? interlocutorAvatar;
+  final String interlocutorName;
   final String interlocutorChatId;
-  String? interlocutorUserId;
-  ChatDetailScreen(
-      {super.key,
-      this.isPrivateChats,
-      this.interlocutorAvatar,
-      this.interlocutorName,
-      required this.interlocutorChatId,
-      this.interlocutorUserId,
-      this.trailingText});
+  final String? interlocutorUserId;
+
+  const ChatDetailScreen({
+    Key? key,
+    required this.interlocutorChatId,
+    this.interlocutorUserId,
+    this.interlocutorAvatar = '',
+    this.interlocutorName   = '',
+    this.isPrivateChats     = false,
+    this.trailingText       = '',
+  }) : super(key: key);
 
   @override
   State<ChatDetailScreen> createState() => _ChatDetailScreenState();
 }
 
+
 class _ChatDetailScreenState extends State<ChatDetailScreen> {
+  final _msgFocus = FocusNode();
+  void _onFocusChange() {
+    // потеряли фокус → гарантированно шлём stop_typing
+    if (!_msgFocus.hasFocus) {
+     _localTyping = false; 
+     webSocketService?.sendStopTyping();
+    }
+  }
+  Timer? _typingSendTimer;
+  bool _localTyping = false;
   ChatWebSocketService? webSocketService;
   final messageController = TextEditingController();
   final seacrhController = TextEditingController();
   ScrollController scrollController = ScrollController();
+  Set<String> joinedUsers = {};
+
 
   bool isSearching = false;
   String searchText = '';
@@ -72,7 +107,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   String? interlocutorName;
   String? interlocutorAvatar;
   String? trailing;
-  late bool isPrivate;
+  bool isPrivate = false;
 
   String? status = "Офлайн";
 
@@ -92,10 +127,22 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
 
   @override
   void initState() {
+    
     super.initState();
     scrollController.addListener(_onScroll);
+    _msgFocus.addListener(_onFocusChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      initialize();
+      if (widget.interlocutorChatId.isEmpty
+          && widget.interlocutorUserId?.isNotEmpty == true) {
+        context.read<ChatBloc>().add(StartChatMessageEvent(
+          userId: widget.interlocutorUserId!,
+          message: "",
+          imagePath: null,
+        ));
+      } else {
+        chatId = widget.interlocutorChatId;
+        initialize();
+      }
     });
   }
 
@@ -103,6 +150,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     setState(() {
       isLoading = true;
     });
+
+    if (chatId != null && chatId!.isNotEmpty) {
+      context.read<ChatBloc>().add(GetChatHistoryEvent(chatId: chatId!));
+    }
 
     final storage = SecureStorageService();
     final userId = await storage.getUserId();
@@ -119,11 +170,18 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       });
     }
 
-    if (widget.interlocutorChatId != "" && widget.interlocutorName != '...') {
+    if (widget.interlocutorChatId != null &&
+        widget.interlocutorChatId!.isNotEmpty) {
       webSocketService = ChatWebSocketService(
-        chatId: widget.interlocutorChatId,
+        chatId: widget.interlocutorChatId!,
         token: accessToken!,
       );
+
+    // if (widget.interlocutorChatId != "" && widget.interlocutorName != '...') {
+    //   webSocketService = ChatWebSocketService(
+    //     chatId: widget.interlocutorChatId,
+    //     token: accessToken!,
+    //   );
     } else if (widget.interlocutorChatId != "" &&
         widget.interlocutorName == '...' &&
         widget.interlocutorUserId == null &&
@@ -149,6 +207,11 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
 
   @override
   dispose() {
+    joinedUsers.clear();
+    _msgFocus.removeListener(_onFocusChange);
+    _msgFocus.dispose();
+    // если выходим из диалога – завершаем «печатает»
+    webSocketService?.sendStopTyping();
     messages.clear();
     chatId = null;
     trailing = null;
@@ -157,7 +220,20 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     profileUserId = null;
     webSocketService?.dispose();
     _typingTimer?.cancel();
+    _typingSendTimer?.cancel();
     super.dispose();
+  }
+
+  void _handleTyping(String value) {
+    if (!_localTyping) {
+      webSocketService?.sendTyping();
+      _localTyping = true;
+    }
+    _typingSendTimer?.cancel();
+    _typingSendTimer = Timer(const Duration(seconds: 1), () {
+      _localTyping = false;
+      webSocketService?.sendStopTyping();
+    });
   }
 
   void _onScroll() {
@@ -215,10 +291,12 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               setState(() {
                 webSocketService = ChatWebSocketService(
                   chatId: state.chatId,
-                  token: state.accessToken,
+                  token: state.accessToken, 
                 );
                 messages = state.chatModel.messages;
                 chatId = state.chatId;
+
+                initialize();
               });
               scrollToEnd();
             }
@@ -416,24 +494,19 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                               onTap: () {
                                 if (chatId != null) {
                                   showBlockDialog(
-                                      context,
-                                      'Удалить диалог?',
-                                      trailing != null
-                                          ? 'Вы точно хотите удалить групповой чат?'
-                                          : 'Вы точно хотите удалить диалог c пользователем ${chatInfo?.users?.first.name}?',
-                                      () async {
-                                    if (!mounted) return;
-                                    await Future.delayed(
-                                        Duration(milliseconds: 300));
-                                    setState(() {
-                                      isLoading = true;
-                                    });
-                                    context
-                                        .read<ChatBloc>()
-                                        .add(DeleteChatEvent(chatId: chatId!));
-                                  });
+                                    context,
+                                    'Удалить диалог?',
+                                    widget.trailingText!.isNotEmpty
+                                      ? 'Вы точно хотите удалить групповой чат?'
+                                      : 'Вы точно хотите удалить диалог c пользователем ${chatInfo?.users?.first.name}?',
+                                    () {
+                                      context.read<ChatBloc>()
+                                            .add(DeleteChatEvent(chatId: chatId!));
+                                    },
+                                  );
                                 }
                               },
+
                               child: Row(
                                 children: [
                                   SvgPicture.asset(
@@ -632,7 +705,8 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
             body: isLoading || isOk == false
                 ? LoaderWidget()
                 : SafeArea(
-                    bottom: isGestureNavigation(context),
+                    bottom: isGestureNavigation(context) ?? false,
+                    
                     child: Column(
                       children: [
                         if (chatInfo?.type == "private" &&
@@ -673,12 +747,13 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                                 : StreamBuilder(
                                     stream: webSocketService!.stream,
                                     builder: (context, snapshot) {
+                                      print("🔥 StreamBuilder triggered: ${snapshot.data}");
                                       if (snapshot.hasData) {
                                         final result =
                                             ChatSnapshotModel.fromJson(
-                                                jsonDecode(snapshot.data));
+                                                jsonDecode(snapshot.data ?? ''));
                                         if (result.type == 'new_message') {
-                                          print(result);
+                                          print(jsonEncode(result.toJson()));
 
                                           final newMessage = result.message;
                                           if (result.message?.userId !=
@@ -697,20 +772,18 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                                               });
                                             });
                                           }
-                                        } else if (result.type ==
-                                                'user_typing' &&
-                                            result.userId != profileUserId &&
-                                            result.userId != null &&
-                                            chatInfo?.type == "private" &&
-                                            result.timestamp !=
-                                                lastProcessedEventId) {
-                                          lastProcessedEventId = result.timestamp ?? "";
-                                          _typingTimer?.cancel();
-                                          if (_originalStatus == null) {
-                                            _originalStatus = status;
-                                          }
-                                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                                            if (mounted) {
+                                        } else if (result.type == 'user_typing' &&
+                                                   result.userId != profileUserId &&
+                                                   result.userId != null &&
+                                                   result.timestamp != lastProcessedEventId) {
+                                            lastProcessedEventId = result.timestamp ?? "";
+                                            _typingTimer?.cancel();
+                                            if (_originalStatus == null) {
+                                              _originalStatus = status;
+                                            }
+
+                                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                                              if (!mounted) return;
                                               setState(() {
                                                 status = "Печатает...";
                                                 for (var i in messages) {
@@ -718,49 +791,115 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                                                 }
                                                 isReaded = true;
                                               });
-                                            }
-                                          });
-                                          _typingTimer = Timer(
-                                            const Duration(seconds: 1),
-                                            () {
-                                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                                if (mounted) {
+                                            });
+
+                                            _typingTimer = Timer(
+                                              const Duration(seconds: 1),
+                                              () {
+                                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                                  if (!mounted) return;
                                                   setState(() {
                                                     status = _originalStatus ?? "Офлайн";
                                                     _originalStatus = null;
                                                   });
-                                                }
-                                              });
-                                            },
-                                          );
-                                          print(result);
-                                        } else if (result.type ==
+                                                });
+                                              },
+                                            );
+                                          
+
+                                        
+                                        // else if (result.type ==
+                                        //         'user_typing' &&
+                                        //     result.userId != profileUserId &&
+                                        //     result.userId != null &&
+                                        //     // chatInfo?.type == "private" &&
+                                        //     result.timestamp !=
+                                        //         lastProcessedEventId) {
+                                        //   lastProcessedEventId = result.timestamp ?? "";
+                                        //   _typingTimer?.cancel();
+                                        //   if (_originalStatus == null) {
+                                        //     _originalStatus = status;
+                                        //   }
+                                        //   print('→ Печатает: ${result.userId}, chatType: ${chatInfo?.type}');
+                                        //   WidgetsBinding.instance.addPostFrameCallback((_) {
+                                        //     if (mounted) {
+                                        //       setState(() {
+                                        //         status = "Печатает...";
+                                        //         for (var i in messages) {
+                                        //           i.status = "read";
+                                        //         }
+                                        //         isReaded = true;
+                                        //       });
+                                        //     }
+                                        //   });
+                                        //   _typingTimer = Timer(
+                                        //     const Duration(seconds: 1),
+                                        //     () {
+                                        //       WidgetsBinding.instance.addPostFrameCallback((_) {
+                                        //         if (mounted) {
+                                        //           setState(() {
+                                        //             status = _originalStatus ?? "Офлайн";
+                                        //             _originalStatus = null;
+                                        //           });
+                                        //         }
+                                        //       });
+                                        //     },
+                                        //   );
+                                          print(jsonEncode(result.toJson()));
+                                        } else if (result.type == 'stop_typing' &&
+                                                   result.userId != profileUserId &&
+                                                   result.userId != null) {
+                                            // возвращаем статус к исходному
+                                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                                              if (mounted) {
+                                                setState(() {
+                                                  status = _originalStatus ?? "Офлайн";
+                                                  _originalStatus = null;
+                                                });
+                                              }
+                                            });
+                                          }
+                                          
+                                          else if (result.type ==
                                             "message_deleted") {
                                           WidgetsBinding.instance
                                               .addPostFrameCallback((_) {
                                             setState(() {
                                               messages.removeWhere((m) =>
                                                   m.id ==
-                                                  jsonDecode(snapshot.data)[
+                                                  jsonDecode(snapshot.data ?? '')[
                                                       'message_id']);
                                             });
                                           });
                                         } else if (result.type ==
                                                 'user_joined' &&
-                                            result.userId != profileUserId &&
-                                            result.userId != null) {
-                                          WidgetsBinding.instance
-                                              .addPostFrameCallback((_) {
-                                            setState(() {
-                                              status = "Онлайн";
-                                              for (var i in messages) {
-                                                i.status = "read";
-                                              }
-                                              isReaded = true;
+                                              result.userId != profileUserId &&
+                                              result.userId != null &&
+                                              !joinedUsers.contains(result.userId)) {
+                                            joinedUsers.add(result.userId!);
+                                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                                              if (!mounted) return;
+                                              setState(() {
+                                                status = "Онлайн";
+                                                for (var i in messages) {
+                                                  i.status = "read";
+                                                }
+                                                isReaded = true;
+                                              });
+                                            
+
+                                          // WidgetsBinding.instance
+                                          //     .addPostFrameCallback((_) {
+                                          //   setState(() {
+                                          //     status = "Онлайн";
+                                          //     for (var i in messages) {
+                                          //       i.status = "read";
+                                          //     }
+                                          //     isReaded = true;
+                                          //   });
                                             });
-                                          });
-                                          print(result);
-                                        } else if (result.type == 'user_left' &&
+                                            print(jsonEncode(result.toJson()));
+                                          } else if (result.type == 'user_left' &&
                                             result.userId != profileUserId &&
                                             result.userId != null) {
                                           WidgetsBinding.instance
@@ -769,7 +908,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                                               status = "Офлайн";
                                             });
                                           });
-                                          print(result);
+                                          print(jsonEncode(result.toJson()));
                                         } else if (result.type ==
                                                 'user_joined' &&
                                             result.userId != profileUserId) {
@@ -893,7 +1032,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                                                                               Duration(milliseconds: 250),
                                                                               () async {
                                                                             Navigator.push(context,
-                                                                                MaterialPageRoute(builder: (context) => PublicUserScreen(userId: message.userId)));
+                                                                                MaterialPageRoute(builder: (context) => PublicUserScreen(userId: message.userId, fromChat: true,)));
                                                                           });
                                                                         },
                                                                         child: chatInfo ==
@@ -1030,9 +1169,8 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                           constraints: const BoxConstraints(maxHeight: 150),
                           child: TextFormField(
                             controller: messageController,
-                            onChanged: (value) {
-                              webSocketService?.sendTyping();
-                            },
+                            focusNode: _msgFocus,
+                            onChanged: _handleTyping,
                             textCapitalization: TextCapitalization.sentences,
                             keyboardType: TextInputType.multiline,
                             maxLines: null,
@@ -1101,6 +1239,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                                           ),
                                         );
                                   }
+                                  
+                                  _typingSendTimer?.cancel();
+                                  _localTyping = false;
+                                  webSocketService?.sendStopTyping();
 
                                   setState(() {
                                     isUpdatedPhoto = false;

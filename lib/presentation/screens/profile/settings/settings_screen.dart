@@ -257,7 +257,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               onTap: () {
                                 context
                                     .read<ProfileBloc>()
-                                    .add(ProfileLogoutEvent());
+                                    .add(ProfileLogoutEvent(context));
                               },
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -287,7 +287,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       name: 'ACCOUNT_DELETE');
                                   context
                                       .read<AuthBloc>()
-                                      .add(AuthDeleteAccountEvent());
+                                      .add(AuthDeleteAccountEvent(context));
                                 });
                               },
                               child: Row(
